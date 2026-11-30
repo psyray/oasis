@@ -436,21 +436,32 @@ def build_dashboard_stats(files: List[FileReportEntry]) -> DashboardStats:
     return stats
 
 
-def _chunk_source_line_hint(chunk: ChunkDeepAnalysis) -> str:
+from oasis.helpers.ui_i18n import t as _t
+from oasis.helpers.ui_i18n import t_fmt as _tf
+
+
+def _chunk_source_line_hint(chunk: ChunkDeepAnalysis, lang: str = "en") -> str:
     if chunk.start_line is not None and chunk.end_line is not None:
-        return f" _(source lines {chunk.start_line}-{chunk.end_line})_"
+        return _tf(
+            "md_source_lines", lang,
+            s=chunk.start_line, e=chunk.end_line,
+            fallback=f" _(source lines {chunk.start_line}-{chunk.end_line})_",
+        )
     return ""
 
 
 def _markdown_for_chunk_without_findings(
-    chunk: ChunkDeepAnalysis, chunk_index: int, line_hint: str
+    chunk: ChunkDeepAnalysis, chunk_index: int, line_hint: str, lang: str = "en"
 ) -> str:
+    nl = chr(10)
     parts = [
-        f"#### Chunk {chunk_index + 1}{line_hint}\n\nNo vulnerabilities identified in structured output.\n"
+        _tf("md_chunk_title", lang, n=chunk_index + 1, hint=line_hint,
+            fallback="#### Chunk") + nl + nl
+        + _t("md_no_vuln", lang) + nl
     ]
     if chunk.notes:
-        parts.append(f"\n**Notes**: {chunk.notes}\n")
-    return "\n".join(parts)
+        parts.append(nl + "**" + _t("md_notes", lang) + "**: " + str(chunk.notes) + nl)
+    return nl.join(parts)
 
 
 def _markdown_sections_for_finding(
@@ -458,50 +469,53 @@ def _markdown_sections_for_finding(
     finding_index: int,
     chunk_index: int,
     line_hint: str,
+    lang: str = "en",
 ) -> List[str]:
+    nl = chr(10)
     parts: List[str] = [
-        f"#### Finding {finding_index + 1} (chunk {chunk_index + 1}){line_hint}: {finding.title}\n",
-        f"- **Severity**: {finding.severity}\n",
+        f"#### {_t('md_finding', lang)} {finding_index + 1} "
+        f"({_t('md_chunk_word', lang)} {chunk_index + 1}){line_hint}: {finding.title}" + nl,
+        f"- **{_t('md_severity', lang)}**: {finding.severity}" + nl,
     ]
     if finding.vulnerable_code:
-        parts.append("```\n" + finding.vulnerable_code.strip() + "\n```\n")
-    parts.append(f"\n{finding.explanation}\n")
+        parts.append("```" + nl + finding.vulnerable_code.strip() + nl + "```" + nl)
+    parts.append(nl + str(finding.explanation) + nl)
     if finding.impact:
-        parts.append(f"\n**Impact**: {finding.impact}\n")
+        parts.append(nl + "**" + _t("md_impact", lang) + "**" + ": " + str(finding.impact) + nl)
     if finding.entry_point:
-        parts.append(f"\n**Entry point**: {finding.entry_point}\n")
+        parts.append(nl + "**" + _t("md_entry_point", lang) + "**" + ": " + str(finding.entry_point) + nl)
     if finding.execution_path_diagram:
-        parts.append("\n## Execution Path\n\n```\n" + finding.execution_path_diagram.strip() + "\n```\n")
+        parts.append(nl + "## " + _t("md_execution_path", lang) + nl + nl + "```" + nl + finding.execution_path_diagram.strip() + nl + "```" + nl)
     if finding.http_methods:
-        parts.append("\n**HTTP methods**: " + ", ".join(finding.http_methods) + "\n")
+        parts.append(nl + "**" + _t("md_http_methods", lang) + "**" + ": " + ", ".join(finding.http_methods) + nl)
     if finding.manipulable_parameters:
-        parts.append("\n**Parameters**: " + ", ".join(finding.manipulable_parameters) + "\n")
+        parts.append(nl + "**" + _t("md_parameters", lang) + "**" + ": " + ", ".join(finding.manipulable_parameters) + nl)
     if finding.exploitation_steps:
-        parts.append("\n**Exploitation steps**:\n" + "\n".join(f"- {s}" for s in finding.exploitation_steps) + "\n")
+        parts.append(nl + "**" + _t("md_exploitation_steps", lang) + "**" + ":" + nl + nl.join("- " + s for s in finding.exploitation_steps) + nl)
     if finding.example_payloads:
-        parts.append("\n**Example payloads**:\n" + "\n".join(f"- `{p}`" for p in finding.example_payloads) + "\n")
+        parts.append(nl + "**" + _t("md_example_payloads", lang) + "**" + ":" + nl + nl.join("- `" + p + "`" for p in finding.example_payloads) + nl)
     if finding.http_raw_requests:
         parts.append(
-            "\n**HTTP raw requests (proxy tools)**:\n"
-            + "\n".join("```http\n" + h.strip() + "\n```" for h in finding.http_raw_requests)
-            + "\n"
+            nl + "**" + _t("md_http_raw", lang) + "**" + ":" + nl
+            + nl.join("```http" + nl + h.strip() + nl + "```" for h in finding.http_raw_requests)
+            + nl
         )
     if finding.exploitation_conditions:
-        parts.append(f"\n**Conditions**: {finding.exploitation_conditions}\n")
+        parts.append(nl + "**" + _t("md_conditions", lang) + "**" + ": " + str(finding.exploitation_conditions) + nl)
     if finding.remediation:
-        parts.append(f"\n**Remediation**: {finding.remediation}\n")
+        parts.append(nl + "**" + _t("md_remediation", lang) + "**" + ": " + str(finding.remediation) + nl)
     if finding.secure_code_example:
-        parts.append("\n**Secure example**:\n```\n" + finding.secure_code_example.strip() + "\n```\n")
-    parts.append('\n<div class="page-break"></div>\n')
+        parts.append(nl + "**" + _t("md_secure_example", lang) + "**" + ":" + nl + "```" + nl + finding.secure_code_example.strip() + nl + "```" + nl)
+    parts.append(nl + '<div class="page-break"></div>' + nl)
     return parts
 
 
-def chunk_analysis_to_markdown(chunk: ChunkDeepAnalysis, chunk_index: int) -> str:
+def chunk_analysis_to_markdown(chunk: ChunkDeepAnalysis, chunk_index: int, lang: str = "en") -> str:
     """Render chunk structured analysis as Markdown for vulnerability report sections."""
-    line_hint = _chunk_source_line_hint(chunk)
+    line_hint = _chunk_source_line_hint(chunk, lang)
     if not chunk.findings:
-        return _markdown_for_chunk_without_findings(chunk, chunk_index, line_hint)
+        return _markdown_for_chunk_without_findings(chunk, chunk_index, line_hint, lang)
     sections: List[str] = []
     for i, finding in enumerate(chunk.findings):
-        sections.extend(_markdown_sections_for_finding(finding, i, chunk_index, line_hint))
-    return "\n".join(sections)
+        sections.extend(_markdown_sections_for_finding(finding, i, chunk_index, line_hint, lang))
+    return chr(10).join(sections)

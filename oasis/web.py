@@ -15,7 +15,7 @@ import threading
 from threading import Thread
 from typing import Any, Dict, List, Optional, Tuple, Union
 
-from flask import Flask, render_template, request, jsonify, send_from_directory, session, redirect, url_for
+from flask import Flask, render_template, request, jsonify, send_from_directory, session, redirect, url_for, make_response
 from functools import wraps
 try:
     from flask_socketio import SocketIO, emit
@@ -51,6 +51,15 @@ except ModuleNotFoundError:  # pragma: no cover - fallback for minimal test envs
 
 
 from .config import DEFAULT_ARGS, REPORT, VULNERABILITY_MAPPING, MODEL_EMOJIS, VULN_EMOJIS, LANGUAGES
+from .helpers.ui_i18n import (
+    SUPPORTED_UI_LANGUAGES,
+    get_assistant_ui_strings,
+    get_ui_strings,
+    language_options,
+    normalize_ui_lang,
+    resolve_ui_lang,
+    t as ui_t,
+)
 from .config import OLLAMA_URL
 from .export.filenames import (
     AUDIT_REPORT_ARTIFACT_STEM,
@@ -310,6 +319,7 @@ class WebServer:
         web_embed_api_base=None,
         web_embed_api_key=None,
         web_assistant_rag=True,
+        ui_lang=None,
         default_ollama_url=None,
         default_provider=None,
         default_api_base=None,
@@ -338,6 +348,7 @@ class WebServer:
         self.web_embed_api_base = web_embed_api_base
         self.web_embed_api_key = web_embed_api_key
         self.web_assistant_rag = bool(web_assistant_rag)
+        self.ui_lang = normalize_ui_lang(ui_lang)
         self._default_ollama_url = default_ollama_url or OLLAMA_URL
         self._default_provider = default_provider
         self._default_api_base = default_api_base
@@ -439,7 +450,18 @@ class WebServer:
         # Add context processor to inject version into all templates
         @app.context_processor
         def inject_version():
-            return {'version': __version__}
+            try:
+                _lang = self._resolve_request_ui_lang()
+            except (RuntimeError, AttributeError, TypeError):
+                _lang = normalize_ui_lang(getattr(self, "ui_lang", "en"))
+            return {
+                'version': __version__,
+                'ui_lang': _lang,
+                'ui_languages': SUPPORTED_UI_LANGUAGES,
+                'ui_language_options': language_options(),
+                'ui_strings': get_ui_strings(_lang),
+                't': lambda key, fallback="": ui_t(key, _lang, fallback),
+            }
         
         # Setup password protection if enabled
         if self.web_password is None:
@@ -465,7 +487,7 @@ class WebServer:
                     session['logged_in'] = True
                     return redirect(request.args.get('next') or url_for('dashboard'))
                 else:
-                    error = 'Incorrect password.'
+                    error = ui_t('login_error', self._resolve_request_ui_lang(), 'Incorrect password.')
             return self._render_login_template(error)
         
         # Process and collect all report data
@@ -909,9 +931,56 @@ class WebServer:
         alphabet = string.ascii_letters + string.digits + "!@#$%^&*"
         return ''.join(secrets.choice(alphabet) for _ in range(length))
         
+    def _resolve_request_ui_lang(self) -> str:
+        """Resolve UI language: ?lang= > cookie > server default > env > en."""
+        query_lang = None
+        cookie_lang = None
+        try:
+            args = request.args or {}
+            for key in ("lang", "ui_lang", "ui-lang"):
+                if args.get(key):
+                    query_lang = args.get(key)
+                    break
+            cookie_lang = request.cookies.get("oasis_ui_lang")
+        except (RuntimeError, AttributeError, TypeError):
+            # No request context (e.g. unit tests): fall through to defaults.
+            query_lang = None
+            cookie_lang = None
+        for cand in (query_lang, cookie_lang):
+            if cand and str(cand).strip():
+                code = normalize_ui_lang(cand)
+                if str(cand).strip().lower().replace("_", "-").split("-")[0] in SUPPORTED_UI_LANGUAGES:
+                    return code
+        return resolve_ui_lang(getattr(self, "ui_lang", None))
+
+    def _assistant_system_intro(self) -> str:
+        """Assistant system intro honoring the dashboard UI language."""
+        try:
+            lang = self._resolve_request_ui_lang()
+        except (RuntimeError, AttributeError, TypeError):
+            lang = normalize_ui_lang(getattr(self, "ui_lang", "en"))
+        try:
+            from .helpers.ui_i18n import assistant_system_intro
+            text = assistant_system_intro(lang)
+            if text:
+                return text
+        except (AttributeError, TypeError, ValueError):
+            pass
+        return self._ASSISTANT_SYSTEM_INTRO_PREFIX
+
     def _render_login_template(self, error=None):
         """Render the login template"""
-        return render_template('login.html', error=error)
+        try:
+            _lang = self._resolve_request_ui_lang()
+        except (RuntimeError, AttributeError, TypeError):
+            _lang = normalize_ui_lang(getattr(self, "ui_lang", "en"))
+        return render_template(
+            'login.html',
+            error=error,
+            ui_lang=_lang,
+            ui_strings=get_ui_strings(_lang),
+            t=lambda key, fallback="": ui_t(key, _lang, fallback),
+        )
 
     def _report_preview_error_response(self, logger_message: str):
         logger.exception(logger_message)
@@ -1503,7 +1572,7 @@ class WebServer:
         )
 
         system_content, section_lengths = assemble_verdict_first_prompt(
-            system_intro=self._ASSISTANT_SYSTEM_INTRO_PREFIX,
+            system_intro=self._assistant_system_intro(),
             finding_validation=finding_validation_for_prompt,
             selected_finding_json=finding_json,
             rag_block=rag_block,
@@ -1763,12 +1832,24 @@ class WebServer:
             session.pop('logged_in', None)
             return redirect(url_for('login'))
 
+        @app.route('/api/ui-strings')
+        @login_required
+        def ui_strings():
+            """UI translations for the dashboard (query ?lang= supported)."""
+            lang = self._resolve_request_ui_lang()
+            return jsonify({
+                'lang': lang,
+                'languages': SUPPORTED_UI_LANGUAGES,
+                'strings': get_ui_strings(lang),
+                'assistant': get_assistant_ui_strings(lang),
+            })
+
         @app.route('/')
         @login_required
         def dashboard():
             """Main dashboard page"""
-
-            return render_template(
+            _ui_lang = self._resolve_request_ui_lang()
+            resp = render_template(
                 'dashboard.html',
                 model_emojis=MODEL_EMOJIS,
                 vuln_emojis=VULN_EMOJIS,
@@ -1781,7 +1862,20 @@ class WebServer:
                 dashboard_format_display_order=dashboard_format_display_order(),
                 dashboard_assistant_enabled=True,
                 dashboard_assistant_rag_default=bool(getattr(self, "web_assistant_rag", True)),
+                ui_lang=_ui_lang,
+                ui_languages=SUPPORTED_UI_LANGUAGES,
+                ui_language_options=language_options(),
+                ui_strings=get_ui_strings(_ui_lang),
+                ui_assistant_strings=get_assistant_ui_strings(_ui_lang),
+                t=lambda key, fallback="": ui_t(key, _ui_lang, fallback),
             )
+            out = make_response(resp)
+            try:
+                out.set_cookie("oasis_ui_lang", _ui_lang, max_age=31536000, samesite="Lax")
+            except (AttributeError, TypeError, RuntimeError):
+                # Best-effort persistence: a missing cookie must not fail the page.
+                pass
+            return out
 
         @app.route('/api/reports')
         @login_required

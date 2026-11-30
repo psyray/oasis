@@ -1,6 +1,8 @@
 """Regression tests for OasisScanner web-only mode behavior."""
 
+import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -62,3 +64,115 @@ class TestOasisWebMode(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDashboardUiLanguage(unittest.TestCase):
+    def test_dashboard_language_dropdown_lists_all_languages(self):
+        client, _ = self._make_client()
+        resp = client.get("/")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn('id="ui-lang-select"', html)
+        self.assertIn('value="en"', html)
+        self.assertIn('value="fr"', html)
+        self.assertIn('value="pl"', html)
+        self.assertIn("English", html)
+        self.assertIn("polski", html)
+
+    def test_dashboard_renders_french_with_lang_param(self):
+        client, _ = self._make_client()
+        resp = client.get("/?lang=fr")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("Tableau de bord", html)
+        self.assertNotIn("Filter by model", html)
+
+    def test_ui_strings_endpoint_french(self):
+        client, _ = self._make_client()
+        resp = client.get("/api/ui-strings?lang=fr")
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.get_json()
+        self.assertEqual(payload["lang"], "fr")
+        self.assertIn("fr", payload["languages"])
+
+    @staticmethod
+    def _no_auth(f):
+        return f
+
+    def _make_client(self, ui_lang=None):
+        from flask import Flask
+
+        from oasis.report import Report
+        from oasis.web import WebServer
+
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        inp = tmp / "scan_root"
+        inp.mkdir()
+        (inp / "app.py").write_text("line1\n", encoding="utf-8")
+        report = Report(str(inp), ["json"])
+        kwargs = {"web_password": "x"}
+        if ui_lang is not None:
+            kwargs["ui_lang"] = ui_lang
+        server = WebServer(report, **kwargs)
+        app = Flask(
+            __name__,
+            template_folder=str(ROOT / "oasis" / "templates"),
+            static_folder=str(ROOT / "oasis" / "static"),
+        )
+        app.secret_key = "t"
+        server.register_routes(app, server, self._no_auth)
+        return app.test_client(), server
+
+    def test_dashboard_renders_polish_with_lang_param(self):
+        client, _ = self._make_client()
+        resp = client.get("/?lang=pl")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("Filtruj wg modelu", html)
+        self.assertIn("Wyczyść wszystkie filtry", html)
+        self.assertNotIn("Filter by model", html)
+
+    def test_dashboard_defaults_to_english(self):
+        client, _ = self._make_client()
+        resp = client.get("/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("Filter by model", resp.get_data(as_text=True))
+
+    def test_dashboard_honors_server_ui_lang(self):
+        client, _ = self._make_client(ui_lang="pl")
+        resp = client.get("/")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("Panel OASIS", html)
+        self.assertIn("Otwarty Automatyczny System Identyfikacji Słabości", html)
+
+    def test_dashboard_sets_ui_lang_cookie(self):
+        client, _ = self._make_client()
+        resp = client.get("/?lang=pl")
+        self.assertEqual(resp.status_code, 200)
+        cookies = resp.headers.getlist("Set-Cookie")
+        self.assertTrue(any("oasis_ui_lang=pl" in c for c in cookies))
+
+    def test_ui_strings_endpoint_polish(self):
+        client, _ = self._make_client()
+        resp = client.get("/api/ui-strings?lang=pl")
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.get_json()
+        self.assertEqual(payload["lang"], "pl")
+        self.assertEqual(payload["strings"]["dashboard_header"], "Panel OASIS")
+        self.assertEqual(payload["assistant"]["send"], "Wyślij")
+
+    def test_resolve_request_ui_lang_precedence(self):
+        from flask import Flask
+
+        client, server = self._make_client(ui_lang="en")
+        app = client.application
+        with app.test_request_context("/?lang=pl"):
+            self.assertEqual(server._resolve_request_ui_lang(), "pl")
+        with app.test_request_context("/", headers={"Cookie": "oasis_ui_lang=pl"}):
+            self.assertEqual(server._resolve_request_ui_lang(), "pl")
+        with app.test_request_context("/"):
+            self.assertEqual(server._resolve_request_ui_lang(), "en")
+        with app.test_request_context("/?lang=xx"):
+            self.assertEqual(server._resolve_request_ui_lang(), "en")

@@ -258,7 +258,9 @@ oasis -i [path_to_analyze] -sm gemma3:4b -m llama3:latest,codellama:latest -t 0.
 - `--output-format` `-of`: Comma-separated formats or `all` for json, sarif, pdf, html, md (default: all)
 - `--extensions` `-x`: Custom file extensions to analyze (e.g., "py,js,java")
 - `--language` `-l`: Language for reports (default: en)  
-  Supported: 🇬🇧 English (en), 🇫🇷 Français (fr), 🇪🇸 Español (es), 🇩🇪 Deutsch (de), 🇮🇹 Italiano (it), 🇵🇹 Português (pt), 🇷🇺 Русский (ru), 🇨🇳 中文 (zh), 🇯🇵 日本語 (ja)
+  Supported: 🇬🇧 English (en), 🇫🇷 Français (fr), 🇪🇸 Español (es), 🇩🇪 Deutsch (de), 🇮🇹 Italiano (it), 🇵🇹 Português (pt), 🇷🇺 Русский (ru), 🇨🇳 中文 (zh), 🇯🇵 日本語 (ja), 🇵🇱 Polski (pl)
+
+Interface language (dashboard, templates, CLI help) is independent of report content language: `--ui-lang {en,fr,pl}` (default: en; also `OASIS_UI_LANG=fr` or `?lang=fr` in the dashboard). English is the default; Polish (`pl`) and French (`fr`) are fully translated — French was added as a tribute to the OASIS author for this wonderful software. New languages only need one JSON file — see `oasis/locale/README.md`.
 
 ### Analysis Configuration
 
@@ -312,6 +314,7 @@ See [Model providers](#readme-model-providers) for details and per-server exampl
 - `--web-expose` `-we`: Web interface exposure (local: 127.0.0.1, all: 0.0.0.0) (default: local)
 - `--web-password` `-wpw`: Web interface password (if not specified, a random password will be generated)
 - `--web-port` `-wp`: Web interface port (default: 5000)
+- `--ui-lang` `--ui-language {en,fr,pl}`: Interface language for the dashboard, report templates and CLI help (default: en; also via `OASIS_UI_LANG` env or `?lang=` in the dashboard; pick from the header dropdown)
 - **`--web-ollama-url`**: Ollama HTTP API URL for the in-dashboard assistant (overridden by `OASIS_WEB_OLLAMA_URL`, otherwise same as `--ollama-url`).
 - **`--web-provider`**: Model backend for the dashboard assistant (default: same as `--provider`, env `OASIS_WEB_LLM_PROVIDER`).
 - **`--web-api-base`**: OpenAI-compatible base URL for the dashboard assistant (default: same as `--api-base`, env `OASIS_WEB_OPENAI_BASE_URL`).

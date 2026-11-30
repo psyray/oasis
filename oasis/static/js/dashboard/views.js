@@ -39,7 +39,7 @@ DashboardApp.renderTreeView = function(groupBy) {
     }
     
     if (DashboardApp.reportData.length === 0) {
-        container.innerHTML = '<div class="no-data">No reports match your filters. Please adjust your criteria.</div>';
+        container.innerHTML = '<div class="no-data">' + DashboardApp._escapeHtml(DashboardApp.t('no_reports_match', 'No reports match your filters. Please adjust your criteria.')) + '</div>';
         return;
     }
     
@@ -195,7 +195,7 @@ DashboardApp.renderListView = function() {
     }
     
     if (DashboardApp.reportData.length === 0) {
-        container.innerHTML = '<div class="no-data">No reports match your filters. Please adjust your criteria.</div>';
+        container.innerHTML = '<div class="no-data">' + DashboardApp._escapeHtml(DashboardApp.t('no_reports_match', 'No reports match your filters. Please adjust your criteria.')) + '</div>';
         return;
     }
     
@@ -416,7 +416,7 @@ DashboardApp._initStatsSeverityChart = function () {
     DashboardApp._statsSeverityChart = new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: ['Critical', 'High', 'Medium', 'Low'],
+            labels: [DashboardApp.t('severity_critical', 'Critical'), DashboardApp.t('severity_high', 'High'), DashboardApp.t('severity_medium', 'Medium'), DashboardApp.t('severity_low', 'Low')],
             datasets: [
                 {
                     label: 'Findings',
@@ -504,22 +504,22 @@ DashboardApp.renderStats = function() {
                 <div class="card-label">AI models used</div>
             </div>
             <div class="card">
-                <div class="card-title">🛡️ Vulnerability types</div>
+                <div class="card-title">🛡️ ${DashboardApp._escapeHtml(DashboardApp.t('stats_vuln_types', 'Vulnerability types'))}</div>
                 <div class="card-value">${Object.keys(DashboardApp.stats.vulnerabilities || {}).length}</div>
-                <div class="card-label">Vulnerabilities analyzed</div>
+                <div class="card-label">${DashboardApp._escapeHtml(DashboardApp.t('stats_vulns_analyzed', 'Vulnerabilities analyzed'))}</div>
             </div>
             <div class="card risk-summary-card">
-                <div class="card-title">📈 Findings by severity (LLM)</div>
+                <div class="card-title">📈 ${DashboardApp._escapeHtml(DashboardApp.t('stats_findings_by_severity', 'Findings by severity (LLM)'))}</div>
                 <div class="stats-severity-chart-wrap">
                     <canvas id="stats-severity-chart" width="400" height="180" aria-label="Findings by severity chart"></canvas>
                 </div>
                 <div class="stats-severity-badges">
-                    <span class="badge badge-critical">🔴 ${DashboardApp.stats.risk_summary.critical != null ? DashboardApp.stats.risk_summary.critical : 0} Critical</span>
-                    <span class="badge badge-high">🚨 ${DashboardApp.stats.risk_summary.high || 0} High</span>
-                    <span class="badge badge-medium">⚠️ ${DashboardApp.stats.risk_summary.medium || 0} Medium</span>
-                    <span class="badge badge-low">📌 ${DashboardApp.stats.risk_summary.low || 0} Low</span>
+                    <span class="badge badge-critical">🔴 ${DashboardApp.stats.risk_summary.critical != null ? DashboardApp.stats.risk_summary.critical : 0} ${DashboardApp._escapeHtml(DashboardApp.t('severity_critical', 'Critical'))}</span>
+                    <span class="badge badge-high">🚨 ${DashboardApp.stats.risk_summary.high || 0} ${DashboardApp._escapeHtml(DashboardApp.t('severity_high', 'High'))}</span>
+                    <span class="badge badge-medium">⚠️ ${DashboardApp.stats.risk_summary.medium || 0} ${DashboardApp._escapeHtml(DashboardApp.t('severity_medium', 'Medium'))}</span>
+                    <span class="badge badge-low">📌 ${DashboardApp.stats.risk_summary.low || 0} ${DashboardApp._escapeHtml(DashboardApp.t('severity_low', 'Low'))}</span>
                 </div>
-                <div class="card-label card-label-structured-findings">From structured findings, not embedding similarity tiers</div>
+                <div class="card-label card-label-structured-findings">${DashboardApp._escapeHtml(DashboardApp.t('stats_from_structured', 'From structured findings, not embedding similarity tiers'))}</div>
             </div>
             ${progressCard}
         </div>
@@ -537,13 +537,13 @@ DashboardApp.progressStatusMeta = function (statusKeyRaw, isPartial) {
     const isFinished = statusKey === 'finished' || statusKey === 'complete' || isSucceeded;
     let label;
     if (isAborted) {
-        label = 'Aborted';
+        label = DashboardApp.t('scan_status_aborted', 'Aborted');
     } else if (isFailed) {
-        label = 'Failed';
+        label = DashboardApp.t('scan_status_failed', 'Failed');
     } else if (isFinished) {
-        label = 'Complete';
+        label = DashboardApp.t('scan_status_complete', 'Complete');
     } else {
-        label = isPartial ? 'In progress' : 'Complete';
+        label = isPartial ? DashboardApp.t('scan_status_in_progress', 'In progress') : DashboardApp.t('scan_status_complete', 'Complete');
     }
     let badgeClass;
     if (isAborted) {
@@ -622,7 +622,7 @@ DashboardApp.progressCurrentVulnParts = function (entry, meta, hasRun) {
         ? (DashboardApp.getVulnerabilityEmoji(currentVulnerabilityRaw.toLowerCase().replace(/ /g, '_')).trim() || '🔒')
         : (meta.isAborted ? '🛑' : meta.isFailed ? '⚠️' : (hasRun ? '⏳' : '📭'));
     const text = currentVulnerabilityRaw
-        || (meta.isAborted ? 'Scan aborted by user' : meta.isFailed ? 'Scan failed' : (hasRun ? 'Waiting for first vulnerability' : 'No active scan'));
+        || (meta.isAborted ? DashboardApp.t('scan_aborted', 'Scan aborted by user') : meta.isFailed ? DashboardApp.t('scan_failed', 'Scan failed') : (hasRun ? DashboardApp.t('scan_waiting', 'Waiting for first vulnerability') : DashboardApp.t('scan_no_active', 'No active scan')));
     return { emoji: emoji, text: text };
 };
 
@@ -815,7 +815,7 @@ DashboardApp._updateProgressPanelInPlace = function (panelEl, entry) {
         return false;
     }
     fill.style.width = pct + '%';
-    metaEl.textContent = `${completedVulns}/${totalVulns} vulnerabilities`;
+    metaEl.textContent = `${completedVulns}/${totalVulns} ` + DashboardApp.t('vulnerabilities_suffix', 'vulnerabilities');
     const currentParts = DashboardApp.progressCurrentVulnParts(entry, meta, true);
     currentEmojiEl.textContent = currentParts.emoji;
     currentTextEl.textContent = currentParts.text;

@@ -2808,3 +2808,182 @@ class TestDiffReportSchema(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(Report is None, "oasis.report dependencies are unavailable")
+class TestReportFrenchRendering(unittest.TestCase):
+    """Spot checks that French report rendering uses fr.json strings."""
+
+    def test_vulnerability_html_french_labels(self):
+        report = Report(input_path=".", output_format=["html"], language="fr")
+        doc = TestReportPolishRendering._vuln_doc("fr")
+        html = report._render_report_template(
+            "reports/vulnerability_from_json.html.j2",
+            "fr",
+            document=doc,
+            preview={},
+        )
+        self.assertIn("Sommaire", html)
+        self.assertIn("Constat 1.1", html)
+        self.assertIn("Code vuln", html.replace("é", "e"))
+        self.assertNotIn("Table of contents", html)
+
+    def test_executive_html_french_headings(self):
+        report = Report(input_path=".", output_format=["html"], language="fr")
+        payload = {
+            "report_type": "executive_summary",
+            "language": "fr",
+            "generated_at": "g",
+            "project": "p",
+            "analysis_root": "/r",
+            "scan_status": "complete",
+            "models_used": ["m"],
+            "tier_definitions": [],
+            "similarity_highlights": [],
+        }
+        html = report.render_report_html_from_json_payload(payload)
+        self.assertIn("Synth", html)
+        self.assertIn("en un coup", html)
+
+    def test_chunk_markdown_french_labels(self):
+        from oasis.schemas.analysis import chunk_analysis_to_markdown, ChunkDeepAnalysis, VulnerabilityFinding
+        chunk = ChunkDeepAnalysis(
+            start_line=1, end_line=5,
+            findings=[VulnerabilityFinding(title="t", severity="High", explanation="e")],
+        )
+        md = chunk_analysis_to_markdown(chunk, 0, "fr")
+        self.assertIn("Constat 1", md)
+
+
+class TestReportPolishRendering(unittest.TestCase):
+    @staticmethod
+    def _finding():
+        return {
+            "severity": "High",
+            "title": "XSS",
+            "vulnerable_code": "x",
+            "explanation": "e",
+        }
+
+    @classmethod
+    def _vuln_doc(cls, lang):
+        chunk = {"start_line": 1, "end_line": 5, "notes": "", "findings": [cls._finding()]}
+        return {
+            "title": "t",
+            "generated_at": "g",
+            "model_name": "m",
+            "language": lang,
+            "vulnerability_name": "xss",
+            "project": "p",
+            "analysis_root": "/r",
+            "files": [
+                {
+                    "file_path": "a.py",
+                    "similarity_score": 0.8,
+                    "chunk_analyses": [chunk],
+                }
+            ],
+            "stats": {
+                "files_analyzed": 1,
+                "total_findings": 1,
+                "critical_risk": 0,
+                "high_risk": 1,
+                "medium_risk": 0,
+                "low_risk": 0,
+            },
+        }
+
+    def test_vulnerability_html_polish_labels(self):
+        report = Report(input_path=".", output_format=["html"], language="pl")
+        html = report._render_report_template(
+            "reports/vulnerability_from_json.html.j2",
+            "pl",
+            document=self._vuln_doc("pl"),
+            preview={},
+        )
+        for expected in (
+            "Spis treści",
+            "Statystyki",
+            "Łączna liczba ustaleń",
+            "Ustalenie 1.1",
+            "Podatny kod",
+            "Wróć do spisu treści",
+        ):
+            self.assertIn(expected, html)
+        for english in ("Table of contents", "Finding 1.1", "Vulnerable code"):
+            self.assertNotIn(english, html)
+
+    def test_vulnerability_html_english_unchanged(self):
+        report = Report(input_path=".", output_format=["html"], language="en")
+        html = report._render_report_template(
+            "reports/vulnerability_from_json.html.j2",
+            "en",
+            document=self._vuln_doc("en"),
+            preview={},
+        )
+        for expected in ("Table of contents", "Finding 1.1", "Vulnerable code"):
+            self.assertIn(expected, html)
+
+    def test_vulnerability_md_export_polish(self):
+        report = Report(input_path=".", output_format=["md"], language="pl")
+        doc = self._vuln_doc("pl")
+        doc["files"][0]["chunk_analyses"] = []
+        md = report._render_report_template(
+            "reports/vulnerability_export.md.j2", "pl", document=doc
+        )
+        self.assertIn("## Podsumowanie", md)
+        self.assertIn("## Analiza szczegółowa", md)
+        self.assertNotIn("## Summary", md)
+
+    def test_executive_guidance_follows_report_language(self):
+        from oasis.helpers import executive_summary as exec_summary
+
+        report_pl = Report(input_path=".", output_format=["json"], language="pl")
+        self.assertEqual(report_pl._executive_guidance_id(), "default.pl.v1")
+        self.assertIn(
+            "embedding",
+            report_pl._executive_guidance_markdown().lower(),
+        )
+        report_fr = Report(input_path=".", output_format=["json"], language="fr")
+        self.assertEqual(report_fr._executive_guidance_id(), "default.fr.v1")
+        self.assertIn(
+            "similarit",
+            report_fr._executive_guidance_markdown().lower(),
+        )
+        report_en = Report(input_path=".", output_format=["json"], language="en")
+        self.assertEqual(
+            report_en._executive_guidance_id(),
+            exec_summary.EXECUTIVE_DEFAULT_GUIDANCE_ID,
+        )
+        lead_fr = exec_summary._executive_summary_lead_text("fr").lower()
+        self.assertIn("curit", lead_fr)
+
+    def test_consolidated_document_carries_language(self):
+        from oasis.schemas.consolidated_report import ConsolidatedReportDocument
+
+        doc = ConsolidatedReportDocument(
+            generated_at="g", source_models=["a", "b"]
+        )
+        self.assertEqual(doc.language, "en")
+        doc_pl = ConsolidatedReportDocument(
+            generated_at="g", source_models=["a"], language="pl"
+        )
+        self.assertEqual(doc_pl.language, "pl")
+
+    def test_chunk_markdown_polish_labels(self):
+        finding = VulnerabilityFinding(
+            title="XSS",
+            severity="High",
+            vulnerable_code="x",
+            explanation="e",
+            impact="i",
+            remediation="r",
+        )
+        chunk = ChunkDeepAnalysis(findings=[finding], start_line=1, end_line=5)
+        md_pl = chunk_analysis_to_markdown(chunk, 0, "pl")
+        for expected in ("Ustalenie 1", "Ważność", "Wpływ", "Naprawa"):
+            self.assertIn(expected, md_pl)
+        self.assertNotIn("Finding 1", md_pl)
+        md_en = chunk_analysis_to_markdown(chunk, 0)
+        self.assertIn("Finding 1", md_en)
+        self.assertIn("Severity", md_en)

@@ -14,6 +14,12 @@ from jinja2 import Environment, FileSystemLoader
 
 # Import from configuration
 from .config import REPORT, LANGUAGES
+from .helpers.ui_i18n import (
+    get_explain_analysis,
+    get_explain_executive_summary,
+    normalize_ui_lang,
+    t as _report_t,
+)
 
 # Import from other modules
 from .export import artifact_filename
@@ -56,8 +62,7 @@ from .helpers.dashboard import (
 )
 from .helpers.executive_summary import (
     build_executive_summary_html_view_model,
-    EXECUTIVE_DEFAULT_GUIDANCE_ID,
-    EXECUTIVE_DEFAULT_GUIDANCE_MARKDOWN,
+    executive_guidance_for_lang,
     executive_similarity_highlights_rows,
     executive_tier_definitions_payload,
 )
@@ -202,6 +207,34 @@ class Report:
         )
         register_report_template_filters(self.template_env)
 
+        def _report_t(key, fallback=""):
+            try:
+                from .helpers.ui_i18n import t as _t
+                return _t(key, None, fallback if fallback != "" else key)
+            except (AttributeError, TypeError, ValueError):
+                # Translation lookup must never break report rendering.
+                return fallback if fallback != "" else key
+
+        self.template_env.globals["t"] = _report_t
+        self.template_env.globals["ui_lang_of"] = lambda doc=None: (
+            str((doc or {}).get("language", "en")) if isinstance(doc, dict) else "en"
+        )
+
+    def _render_report_template(self, template_name: str, lang: object, **context) -> str:
+        """Render a report Jinja template with the ambient UI language pinned.
+
+        ``t()`` inside templates (including imported macros, which cannot see
+        caller variables) resolves via a ContextVar, so concurrent renders in
+        different languages stay isolated.
+        """
+        from .helpers.ui_i18n import reset_render_lang, set_render_lang
+        template = self.template_env.get_template(template_name)
+        token = set_render_lang(lang)
+        try:
+            return template.render(**context)
+        finally:
+            reset_render_lang(token)
+
     def set_progress_notifier(self, notifier) -> None:
         """Register an optional callback receiving real-time scan progress payloads."""
         self.progress_notifier = notifier
@@ -317,9 +350,11 @@ class Report:
         Returns:
             List of header lines
         """
+        _pl = normalize_ui_lang(getattr(self, "language_code", "en")) == "pl"
+        _date_label = "Data" if _pl else "Date"
         header = [
             f"# {title}",
-            f"\nDate: {generate_timestamp()}"
+            f"\n{_date_label}: {generate_timestamp()}"
         ]
         
         if model_name:
@@ -406,7 +441,11 @@ class Report:
             Path(self.input_path).resolve() if getattr(self, "input_path", None) else None
         )
         return VulnerabilityReportDocument(
-            title=f"{vuln_name} Security Analysis",
+            title=(
+                f"Analiza bezpiecze\u0144stwa: {vuln_name}"
+                if normalize_ui_lang(getattr(self, "language_code", "en")) == "pl"
+                else f"{vuln_name} Security Analysis"
+            ),
             generated_at=generate_timestamp(),
             model_name=model_name,
             language=self.language_code,
@@ -429,25 +468,37 @@ class Report:
         doc: VulnerabilityReportDocument,
         preview_context: Optional[Dict[str, Any]] = None,
     ) -> str:
-        template = self.template_env.get_template("reports/vulnerability_from_json.html.j2")
-        return template.render(document=doc.model_dump(mode="json"), preview=preview_context or {})
+        return self._render_report_template(
+            "reports/vulnerability_from_json.html.j2",
+            getattr(doc, "language", None) or getattr(self, "language_code", "en"),
+            document=doc.model_dump(mode="json"),
+            preview=preview_context or {},
+        )
 
     def _render_vulnerability_markdown_export(self, doc: VulnerabilityReportDocument) -> str:
-        template = self.template_env.get_template("reports/vulnerability_export.md.j2")
-        return template.render(document=doc.model_dump(mode="json"))
+        return self._render_report_template(
+            "reports/vulnerability_export.md.j2",
+            getattr(doc, "language", None) or getattr(self, "language_code", "en"),
+            document=doc.model_dump(mode="json"),
+        )
 
     def _render_audit_inner_html(
         self,
         doc: AuditReportDocument,
         preview_context: Optional[Dict[str, Any]] = None,
     ) -> str:
-        template = self.template_env.get_template("reports/audit_from_json.html.j2")
         payload = doc.model_dump(mode="json")
         payload["explain_analysis_html"] = markdown.markdown(
             str(payload.get("explain_analysis") or ""),
             extensions=["tables", "fenced_code", "codehilite"],
         )
-        return template.render(document=payload, preview=preview_context or {})
+        return self._render_report_template(
+            "reports/audit_from_json.html.j2",
+            (payload.get("language") if isinstance(payload, dict) else None)
+            or getattr(self, "language_code", "en"),
+            document=payload,
+            preview=preview_context or {},
+        )
 
     def _render_executive_summary_inner_html(
         self,
@@ -459,8 +510,14 @@ class Report:
             self,
             preview_context=preview_context,
         )
-        template = self.template_env.get_template("reports/executive_summary_from_json.html.j2")
-        return template.render(payload=safe_payload, preview=preview_context or {})
+        return self._render_report_template(
+            "reports/executive_summary_from_json.html.j2",
+            (safe_payload.get("language") if isinstance(safe_payload, dict) else None)
+            or (payload.get("language") if isinstance(payload, dict) else None)
+            or getattr(self, "language_code", "en"),
+            payload=safe_payload,
+            preview=preview_context or {},
+        )
 
     def _render_consolidated_inner_html(
         self,
@@ -489,8 +546,13 @@ class Report:
                     extensions=["tables", "fenced_code"],
                 )
         payload["narrative"] = narrative
-        template = self.template_env.get_template("reports/consolidated_from_json.html.j2")
-        return template.render(document=payload, preview=preview_context or {})
+        return self._render_report_template(
+            "reports/consolidated_from_json.html.j2",
+            (payload.get("language") if isinstance(payload, dict) else None)
+            or getattr(self, "language_code", "en"),
+            document=payload,
+            preview=preview_context or {},
+        )
 
     def render_report_html_from_json_payload(
         self,
@@ -655,7 +717,9 @@ class Report:
             oasis_version=oasis_version,
             embedding_model=str(embedding_manager.embedding_model),
             total_files_analyzed=int(embeddings_info.get("total_files", 0)),
-            explain_analysis=REPORT["EXPLAIN_ANALYSIS"],
+            explain_analysis=get_explain_analysis(
+                getattr(self, "language_code", "en")
+            ),
             audit_metrics=AuditMetrics.model_validate(summary) if summary else None,
             vulnerability_statistics=vuln_stats,
             analyses=analyses,
@@ -664,22 +728,22 @@ class Report:
 
     def _audit_report_markdown_lines_from_document(self, doc: AuditReportDocument) -> List[str]:
         report: List[str] = [
-            "# Embeddings Distribution Analysis Report",
-            f"\nDate: {doc.generated_at}",
-            f"\nEmbedding Model: {doc.embedding_model}",
-            f"\nTotal Files Analyzed: {doc.total_files_analyzed}",
+            "# " + _report_t("audit_title", getattr(self, "language_code", "en"), "Embeddings Distribution Analysis Report"),
+            f"\n{_report_t('report_date', getattr(self, 'language_code', 'en'), 'Date')}: {doc.generated_at}",
+            f"\n{_report_t('exec_embedding_model', getattr(self, 'language_code', 'en'), 'Embedding model:')} {doc.embedding_model}",
+            f"\n{_report_t('audit_total_files', getattr(self, 'language_code', 'en'), 'Total Files Analyzed:')} {doc.total_files_analyzed}",
             doc.explain_analysis,
             '<div class="page-break"></div>',
         ]
         am = doc.audit_metrics.model_dump(exclude_none=False) if doc.audit_metrics else {}
-        self._extend_audit_metrics_summary(report, am)
+        self._extend_audit_metrics_summary(report, am, lang=getattr(self, "language_code", "en"))
         wrapper: Dict[str, Any] = {"vulnerability_statistics": list(doc.vulnerability_statistics)}
-        self._extend_audit_vulnerability_statistics(report, wrapper)
+        self._extend_audit_vulnerability_statistics(report, wrapper, lang=getattr(self, "language_code", "en"))
         self._extend_audit_analysis_sections(report, doc.analyses)
         return report
 
     @staticmethod
-    def _extend_audit_metrics_summary(report: List[str], summary_metrics: Dict[str, Any]) -> None:
+    def _extend_audit_metrics_summary(report: List[str], summary_metrics: Dict[str, Any], lang: str = "en") -> None:
         if not summary_metrics:
             return
 
@@ -708,45 +772,45 @@ class Report:
         if not has_scores:
             report.extend(
                 [
-                    "\n## Audit Metrics Summary\n",
-                    "> No audit metrics are available (no scored items).",
-                    f"> Total items: {total_items}",
-                    f"> Scored items: {scored_items}",
+                    "\n## " + _report_t("audit_metrics_summary", lang, "Audit Metrics Summary") + "\n",
+                    "> " + _report_t("audit_no_metrics", lang, "No audit metrics are available (no scored items)."),
+                    f"> {_report_t('audit_total_items', lang, 'Total items')}: {total_items}",
+                    f"> {_report_t('audit_scored', lang, 'Scored items')}: {scored_items}",
                 ]
             )
             return
         summary_rows = [
-            "\n## Audit Metrics Summary\n",
-            "| Metric | Value |",
+            "\n## " + _report_t("audit_metrics_summary", lang, "Audit Metrics Summary") + "\n",
+            "| " + _report_t("audit_tbl_metric", lang, "Metric") + " | " + _report_t("audit_tbl_value", lang, "Value") + " |",
             "|--------|-------|",
-            f"| Count | {_as_int('count')} |",
-            f"| Total items | {total_items} |",
-            f"| Scored items | {scored_items} |",
+            f"| {_report_t('audit_count', lang, 'Count')} | {_as_int('count')} |",
+            f"| {_report_t('audit_total_items', lang, 'Total items')} | {total_items} |",
+            f"| {_report_t('audit_scored', lang, 'Scored items')} | {scored_items} |",
         ]
-        _append_score_row(summary_rows, "Average similarity", "avg_score")
-        _append_score_row(summary_rows, "Median similarity", "median_score")
-        _append_score_row(summary_rows, "Maximum similarity", "max_score")
-        _append_score_row(summary_rows, "Minimum similarity", "min_score")
+        _append_score_row(summary_rows, _report_t("audit_avg", lang, "Average similarity"), "avg_score")
+        _append_score_row(summary_rows, _report_t("audit_median", lang, "Median similarity"), "median_score")
+        _append_score_row(summary_rows, _report_t("audit_max", lang, "Maximum similarity"), "max_score")
+        _append_score_row(summary_rows, _report_t("audit_min", lang, "Minimum similarity"), "min_score")
         summary_rows.extend(
             [
-                f"| High matches (>= 0.8) | {_as_int('high')} |",
-                f"| Medium matches (>= 0.6 and < 0.8) | {_as_int('medium')} |",
-                f"| Low matches (>= 0.4 and < 0.6) | {_as_int('low')} |",
+                f"| {_report_t('audit_high_m', lang, 'High matches (>= 0.8)')} | {_as_int('high')} |",
+                f"| {_report_t('audit_med_m', lang, 'Medium matches (>= 0.6 and < 0.8)')} | {_as_int('medium')} |",
+                f"| {_report_t('audit_low_m', lang, 'Low matches (>= 0.4 and < 0.6)')} | {_as_int('low')} |",
             ]
         )
         report.extend(summary_rows)
 
     @staticmethod
     def _extend_audit_vulnerability_statistics(
-        report: List[str], analyzer_results: Dict[str, Dict]
+        report: List[str], analyzer_results: Dict[str, Dict], lang: str = "en"
     ) -> None:
         vuln_stats = analyzer_results.get("vulnerability_statistics", [])
         if not vuln_stats:
             return
         report.extend(
             [
-                "\n## Vulnerability Statistics\n",
-                "| Vulnerability Type | Total | High | Medium | Low |",
+                "\n## " + _report_t("audit_vuln_stats", lang, "Vulnerability Statistics") + "\n",
+                "| " + _report_t("md_vuln_type", lang, "Vulnerability Type") + " | " + _report_t("audit_tbl_total", lang, "Total") + " | " + _report_t("severity_high", lang, "High") + " | " + _report_t("severity_medium", lang, "Medium") + " | " + _report_t("severity_low", lang, "Low") + " |",
                 "|-------------------|-------|------|--------|-----|",
             ]
         )
@@ -763,21 +827,21 @@ class Report:
     def _extend_audit_analysis_sections(
         self, report: List[str], analyses: Dict[str, AuditVulnerabilitySection]
     ) -> None:
-        report.append("\n## Analysis Results\n")
+        report.append("\n## " + _report_t("audit_analysis_results", getattr(self, "language_code", "en"), "Analysis Results") + "\n")
         for section_index, (vuln_name, section) in enumerate(analyses.items()):
             if section_index > 0:
                 report.append("\n<div class=\"page-break\"></div>\n")
-            self._extend_audit_vulnerability_result_section(report, vuln_name, section)
+            self._extend_audit_vulnerability_result_section(report, vuln_name, section, lang=getattr(self, "language_code", "en"))
 
     @staticmethod
     def _extend_audit_vulnerability_result_section(
-        report: List[str], vuln_name: str, section: AuditVulnerabilitySection
+        report: List[str], vuln_name: str, section: AuditVulnerabilitySection, lang: str = "en"
     ) -> None:
         report.extend(
             [
                 f"### {vuln_name}",
-                "#### Threshold Analysis",
-                "| Threshold | Matching Items | Percentage |",
+                "#### " + _report_t("audit_threshold_analysis", lang, "Threshold Analysis"),
+                "| " + _report_t("audit_tbl_threshold", lang, "Threshold") + " | " + _report_t("audit_tbl_matching", lang, "Matching Items") + " | " + _report_t("audit_tbl_percentage", lang, "Percentage") + " |",
                 "|-----------|----------------|------------|",
             ]
         )
@@ -787,8 +851,8 @@ class Report:
         )
         report.extend(
             [
-                "\n#### Top Matches",
-                "| Score | Item |",
+                "\n#### " + _report_t("audit_top", lang, "Top Matches"),
+                "| " + _report_t("audit_tbl_score", lang, "Score") + " | " + _report_t("audit_tbl_item", lang, "Item") + " |",
                 "|-------|------|",
             ]
         )
@@ -799,11 +863,11 @@ class Report:
         stats = section.statistics
         report.extend(
             [
-                "\n#### Statistics",
-                f"- **Average similarity**: {stats.avg_score:.3f}",
-                f"- **Median similarity**: {stats.median_score:.3f}",
-                f"- **Maximum similarity**: {stats.max_score:.3f}",
-                f"- **Minimum similarity**: {stats.min_score:.3f}",
+                "\n#### " + _report_t("report_statistics", lang, "Statistics"),
+                f"- **{_report_t('audit_avg', lang, 'Average similarity')}**: {stats.avg_score:.3f}",
+                f"- **{_report_t('audit_median', lang, 'Median similarity')}**: {stats.median_score:.3f}",
+                f"- **{_report_t('audit_max', lang, 'Maximum similarity')}**: {stats.max_score:.3f}",
+                f"- **{_report_t('audit_min', lang, 'Minimum similarity')}**: {stats.min_score:.3f}",
             ]
         )
 
@@ -904,13 +968,13 @@ class Report:
 
     @staticmethod
     def _extend_executive_summary_vulnerability_table(
-        report: List[str], all_results: Dict[str, List[Dict]]
+        report: List[str], all_results: Dict[str, List[Dict]], lang: str = "en"
     ) -> None:
         vulnerability_count = {vt: len(rs) for vt, rs in all_results.items()}
         report.extend(
             [
-                "\n## Vulnerability Summary",
-                "| Vulnerability Type | Files Analyzed |",
+                "\n## " + _report_t("exec_vuln_summary", lang, "Vulnerability Summary"),
+                "| " + _report_t("md_vuln_type", lang, "Vulnerability Type") + " | " + _report_t("md_files_analyzed", lang, "Files Analyzed") + " |",
                 "|-------------------|----------------|",
             ]
         )
@@ -925,8 +989,8 @@ class Report:
                 continue
             report.extend(
                 [
-                    f"\n## {tier_title} — {len(findings)} matches",
-                    "| Vulnerability Type | File | Similarity | Report Link |",
+                    f"\n## {tier_title} — {len(findings)} {_report_t('md_matches', getattr(self, 'language_code', 'en'), 'matches')}",
+                    "| " + _report_t("md_vuln_type", getattr(self, "language_code", "en"), "Vulnerability Type") + " | " + _report_t("tbl_file", getattr(self, "language_code", "en"), "File") + " | " + _report_t("tbl_similarity", getattr(self, "language_code", "en"), "Similarity") + " | " + _report_t("md_report_link", getattr(self, "language_code", "en"), "Report Link") + " |",
                     "|-------------------|------|------------|--------------|",
                 ]
             )
@@ -995,7 +1059,7 @@ class Report:
             "deep_model": deep_model,
             "small_model": scan_model_name,
             "embedding_model": embedding_model_name,
-            "title": "Executive Summary",
+            "title": _report_t("title_exec_summary", getattr(self, "language_code", "en"), "Executive Summary"),
             "generated_at": progress_timestamp_iso(),
             "oasis_version": oasis_version,
             "vulnerability_summary": vuln_summary,
@@ -1007,11 +1071,22 @@ class Report:
                 "embedding_comparisons_total": comparisons_total,
                 "unique_source_files": _executive_unique_source_files_count(all_results),
             },
-            "guidance_id": EXECUTIVE_DEFAULT_GUIDANCE_ID,
-            "guidance_markdown": EXECUTIVE_DEFAULT_GUIDANCE_MARKDOWN,
+            "language": normalize_ui_lang(getattr(self, "language_code", "en")),
+            "guidance_id": self._executive_guidance_id(),
+            "guidance_markdown": self._executive_guidance_markdown(),
             "tier_definitions": executive_tier_definitions_payload(),
             "similarity_highlights": executive_similarity_highlights_rows(similarity_groups),
         }
+
+    def _executive_guidance_id(self) -> str:
+        return executive_guidance_for_lang(
+            getattr(self, "language_code", "en")
+        )[0]
+
+    def _executive_guidance_markdown(self) -> str:
+        return executive_guidance_for_lang(
+            getattr(self, "language_code", "en")
+        )[1]
 
     def _persist_executive_summary_canonical_json(
         self,
@@ -1104,12 +1179,14 @@ class Report:
         self._last_summary_results = dict(all_results or {})
         self._last_summary_model_name = str(model_name or "")
 
-        report = self.create_header("Executive Summary", model_name)
-        explain_body = REPORT["EXPLAIN_EXECUTIVE_SUMMARY"].strip()
+        report = self.create_header(_report_t("title_exec_summary", getattr(self, "language_code", "en"), "Executive Summary"), model_name)
+        explain_body = get_explain_executive_summary(
+            getattr(self, "language_code", "en")
+        ).strip()
         report.extend([
-            "\n## Overview",
-            f"\nAnalyzed {len(all_results)} vulnerability types across the codebase.",
-            "\n## How to read this executive summary",
+            "\n## " + _report_t("md_overview", getattr(self, "language_code", "en"), "Overview"),
+            "\n" + _report_t("md_analyzed_types", getattr(self, "language_code", "en"), "Analyzed {n} vulnerability types across the codebase.").replace("{n}", str(len(all_results))),
+            "\n## " + _report_t("md_how_to_read", getattr(self, "language_code", "en"), "How to read this executive summary"),
             f"\n{explain_body}",
         ])
         deep_model_name, scan_model_name, embedding_model_name = self._get_executive_summary_model_names(
@@ -1117,17 +1194,17 @@ class Report:
         )
         report.extend(
             [
-                "\n## Models Used",
-                f"- Deep model: {deep_model_name or 'N/A'}",
-                f"- Small model: {scan_model_name or 'N/A'}",
-                f"- Embedding model: {embedding_model_name or 'N/A'}",
+                "\n## " + _report_t("exec_models_used", getattr(self, "language_code", "en"), "Models Used"),
+                f"- {_report_t('exec_deep_model', getattr(self, 'language_code', 'en'), 'Deep model:')} {deep_model_name or 'N/A'}",
+                f"- {_report_t('exec_small_model', getattr(self, 'language_code', 'en'), 'Small model:')} {scan_model_name or 'N/A'}",
+                f"- {_report_t('exec_embedding_model', getattr(self, 'language_code', 'en'), 'Embedding model:')} {embedding_model_name or 'N/A'}",
             ]
         )
 
         if progress:
             self._append_scan_progress_section(progress, report)
 
-        self._extend_executive_summary_vulnerability_table(report, all_results)
+        self._extend_executive_summary_vulnerability_table(report, all_results, lang=getattr(self, "language_code", "en"))
         similarity_groups = self._executive_summary_similarity_groups(all_results)
         self._extend_executive_summary_similarity_sections(report, similarity_groups)
 
@@ -1169,16 +1246,16 @@ class Report:
 
         report.extend(
             [
-                "\n## Scan Progress",
-                "| Status | Completed vulnerabilities |",
+                "\n## " + _report_t("md_scan_progress", getattr(self, "language_code", "en"), "Scan Progress"),
+                "| " + _report_t("md_status", getattr(self, "language_code", "en"), "Status") + " | " + _report_t("md_completed_vulns", getattr(self, "language_code", "en"), "Completed vulnerabilities") + " |",
                 "|--------|----------------------------|",
                 f"| {status_label} | {completed}/{total} |",
             ]
         )
         if current_vulnerability:
-            report.append(f"- Current vulnerability: {current_vulnerability}")
+            report.append(f"- {_report_t('md_current_vuln', getattr(self, 'language_code', 'en'), 'Current vulnerability')}: {current_vulnerability}")
         if tested_vulnerabilities:
-            report.append("- Tested vulnerabilities: " + ", ".join(tested_vulnerabilities))
+            report.append("- " + _report_t("md_tested_vulns", getattr(self, "language_code", "en"), "Tested vulnerabilities") + ": " + ", ".join(tested_vulnerabilities))
 
         append_pipeline_phases_markdown(report, progress.get("phases"))
         append_adaptive_subphases_markdown(report, progress.get("adaptive_subphases"))
@@ -1299,16 +1376,28 @@ class Report:
             extensions=['tables', 'fenced_code', 'codehilite', PageBreakExtension()]
         )
     
-    def render_template(self, content: str) -> str:
+    def render_template(self, content: str, lang: object = None) -> str:
         """
         Render HTML content using Jinja2 template
-        
+
         Args:
             content: HTML content to render
-            
+            lang: UI language for the outer wrapper (footer, chrome);
+                defaults to this report's ``language_code``.
+
         Returns:
             Rendered HTML
         """
+        from .helpers.ui_i18n import reset_render_lang, set_render_lang
+        token = set_render_lang(
+            lang if lang is not None else getattr(self, "language_code", "en")
+        )
+        try:
+            return self._render_template_body(content)
+        finally:
+            reset_render_lang(token)
+
+    def _render_template_body(self, content: str):
         try:
             # Get the absolute path of the logo
             images_dir = Path(__file__).parent / 'images'

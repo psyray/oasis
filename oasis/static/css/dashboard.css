@@ -86,6 +86,22 @@ body {
     background-color: rgba(255, 255, 255, 0.1);
 }
 
+.header-lang-select {
+    color: var(--theme-header-link-text);
+    font-size: 0.95rem;
+    font-weight: bold;
+    padding: 6px 8px;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.06);
+    cursor: pointer;
+}
+
+.header-lang-select option {
+    color: #111;
+    background: #fff;
+}
+
 .header-theme-toggle {
     display: inline-flex;
     align-items: center;

@@ -3,25 +3,25 @@
 
 <article class="report-audit-json">
   {{ macros.render_codebase_warning_banner(preview) }}
-  <h1 id="audit-title">{{ document.title | default('Embeddings Distribution Analysis Report') }}</h1>
-  <p><strong>Generated at:</strong> {{ document.generated_at | default('') }}</p>
+  <h1 id="audit-title">{{ document.title | default(t('audit_title')) }}</h1>
+  <p><strong>{{ t('exec_generated_at') }}</strong> {{ document.generated_at | default('') }}</p>
   {% if document.project is defined and document.project %}
-  <p><strong>Project:</strong> {{ document.project }}</p>
+  <p><strong>{{ t('report_project') }}:</strong> {{ document.project }}</p>
   {% endif %}
   {% if document.analysis_root is defined and document.analysis_root %}
-  <p><strong>Analysis root:</strong> <code class="report-meta-code">{{ document.analysis_root }}</code></p>
+  <p><strong>{{ t('report_analysis_root') }}:</strong> <code class="report-meta-code">{{ document.analysis_root }}</code></p>
   {% endif %}
   <p><strong>OASIS version:</strong> {{ document.oasis_version | default('') }}</p>
-  <p><strong>Embedding model:</strong> {{ document.embedding_model | default('') }}</p>
-  <p><strong>Total files analyzed:</strong> {{ document.total_files_analyzed | default(0, true) }}</p>
+  <p><strong>{{ t('exec_embedding_model') }}</strong> {{ document.embedding_model | default('') }}</p>
+  <p><strong>{{ t('audit_total_files') }}</strong> {{ document.total_files_analyzed | default(0, true) }}</p>
 
-  <nav class="report-toc" aria-label="Table of contents">
-    <h2 id="table-of-contents" class="report-toc-title">Table of contents</h2>
+  <nav class="report-toc" aria-label="{{ t('report_toc') }}">
+    <h2 id="table-of-contents" class="report-toc-title">{{ t('report_toc') }}</h2>
     <ul class="report-toc-list">
-      <li><a class="report-toc-btn" href="#audit-about"><span class="report-toc-icon" aria-hidden="true">📋</span><span class="report-toc-label">About this report</span></a></li>
-      <li><a class="report-toc-btn" href="#audit-metrics-summary"><span class="report-toc-icon" aria-hidden="true">📊</span><span class="report-toc-label">Audit metrics summary</span></a></li>
-      <li><a class="report-toc-btn" href="#audit-vuln-stats"><span class="report-toc-icon" aria-hidden="true">📈</span><span class="report-toc-label">Vulnerability statistics</span></a></li>
-      <li><a class="report-toc-btn" href="#audit-analysis-results"><span class="report-toc-icon" aria-hidden="true">🔍</span><span class="report-toc-label">Analysis results</span></a></li>
+      <li><a class="report-toc-btn" href="#audit-about"><span class="report-toc-icon" aria-hidden="true">📋</span><span class="report-toc-label">{{ t('audit_about') }}</span></a></li>
+      <li><a class="report-toc-btn" href="#audit-metrics-summary"><span class="report-toc-icon" aria-hidden="true">📊</span><span class="report-toc-label">{{ t('audit_metrics_summary') }}</span></a></li>
+      <li><a class="report-toc-btn" href="#audit-vuln-stats"><span class="report-toc-icon" aria-hidden="true">📈</span><span class="report-toc-label">{{ t('audit_vuln_stats') }}</span></a></li>
+      <li><a class="report-toc-btn" href="#audit-analysis-results"><span class="report-toc-icon" aria-hidden="true">🔍</span><span class="report-toc-label">{{ t('audit_analysis_results') }}</span></a></li>
     </ul>
   </nav>
 
@@ -30,33 +30,33 @@
   </section>
   {{ macros.render_return_to_toc() }}
 
-  <h2 id="audit-metrics-summary">Audit metrics summary</h2>
+  <h2 id="audit-metrics-summary">{{ t('audit_metrics_summary') }}</h2>
   {% if document.audit_metrics is defined and document.audit_metrics %}
   {% set m = document.audit_metrics %}
   <table class="summary-table">
-    <thead><tr><th>Metric</th><th>Value</th></tr></thead>
+    <thead><tr><th>{{ t('audit_tbl_metric') }}</th><th>{{ t('audit_tbl_value') }}</th></tr></thead>
     <tbody>
-      <tr><td>Count</td><td>{{ m.count | default(0, true) }}</td></tr>
-      <tr><td>Total items</td><td>{{ m.total_items | default(0, true) }}</td></tr>
-      <tr><td>Scored items</td><td>{{ m.scored_items | default(0, true) }}</td></tr>
-      {% if m.avg_score is defined and m.avg_score is not none %}<tr><td>Average similarity</td><td>{{ m.avg_score | audit_decimal(3) }}</td></tr>{% endif %}
-      {% if m.median_score is defined and m.median_score is not none %}<tr><td>Median similarity</td><td>{{ m.median_score | audit_decimal(3) }}</td></tr>{% endif %}
-      {% if m.max_score is defined and m.max_score is not none %}<tr><td>Maximum similarity</td><td>{{ m.max_score | audit_decimal(3) }}</td></tr>{% endif %}
-      {% if m.min_score is defined and m.min_score is not none %}<tr><td>Minimum similarity</td><td>{{ m.min_score | audit_decimal(3) }}</td></tr>{% endif %}
-      <tr><td>High matches (&gt;= 0.8)</td><td>{{ m.high | default(0, true) }}</td></tr>
-      <tr><td>Medium matches (&gt;= 0.6 and &lt; 0.8)</td><td>{{ m.medium | default(0, true) }}</td></tr>
-      <tr><td>Low matches (&gt;= 0.4 and &lt; 0.6)</td><td>{{ m.low | default(0, true) }}</td></tr>
+      <tr><td>{{ t('audit_count') }}</td><td>{{ m.count | default(0, true) }}</td></tr>
+      <tr><td>{{ t('audit_total_items') }}</td><td>{{ m.total_items | default(0, true) }}</td></tr>
+      <tr><td>{{ t('audit_scored') }}</td><td>{{ m.scored_items | default(0, true) }}</td></tr>
+      {% if m.avg_score is defined and m.avg_score is not none %}<tr><td>{{ t('audit_avg') }}</td><td>{{ m.avg_score | audit_decimal(3) }}</td></tr>{% endif %}
+      {% if m.median_score is defined and m.median_score is not none %}<tr><td>{{ t('audit_median') }}</td><td>{{ m.median_score | audit_decimal(3) }}</td></tr>{% endif %}
+      {% if m.max_score is defined and m.max_score is not none %}<tr><td>{{ t('audit_max') }}</td><td>{{ m.max_score | audit_decimal(3) }}</td></tr>{% endif %}
+      {% if m.min_score is defined and m.min_score is not none %}<tr><td>{{ t('audit_min') }}</td><td>{{ m.min_score | audit_decimal(3) }}</td></tr>{% endif %}
+      <tr><td>{{ t('audit_high_m') }}</td><td>{{ m.high | default(0, true) }}</td></tr>
+      <tr><td>{{ t('audit_med_m') }}</td><td>{{ m.medium | default(0, true) }}</td></tr>
+      <tr><td>{{ t('audit_low_m') }}</td><td>{{ m.low | default(0, true) }}</td></tr>
     </tbody>
   </table>
   {% else %}
-  <p>No audit metrics section was generated.</p>
+  <p>{{ t('audit_no_metrics') }}</p>
   {% endif %}
   {{ macros.render_return_to_toc() }}
 
-  <h2 id="audit-vuln-stats">Vulnerability statistics</h2>
+  <h2 id="audit-vuln-stats">{{ t('audit_vuln_stats') }}</h2>
   {% if document.vulnerability_statistics %}
   <table class="summary-table">
-    <thead><tr><th>Vulnerability type</th><th>Total</th><th>High</th><th>Medium</th><th>Low</th></tr></thead>
+    <thead><tr><th>{{ t('audit_tbl_metric') }}</th><th>{{ t('audit_tbl_total') }}</th><th>{{ t('severity_high') }}</th><th>{{ t('severity_medium') }}</th><th>{{ t('severity_low') }}</th></tr></thead>
     <tbody>
       {% for row in document.vulnerability_statistics %}
       <tr>
@@ -70,22 +70,22 @@
     </tbody>
   </table>
   {% else %}
-  <p>No vulnerability statistics available.</p>
+  <p>{{ t('audit_no_vuln_stats') }}</p>
   {% endif %}
   {{ macros.render_return_to_toc() }}
 
-  <h2 id="audit-analysis-results">Analysis results</h2>
+  <h2 id="audit-analysis-results">{{ t('audit_analysis_results') }}</h2>
   {% if not document.analyses %}
-  <p>No vulnerability-specific analysis sections were generated.</p>
+  <p>{{ t('audit_no_sections') }}</p>
   {{ macros.render_return_to_toc() }}
   {% endif %}
   {% for vuln_name, section in document.analyses|dictsort %}
   {% if not loop.first %}<div class="page-break"></div>{% endif %}
   <section class="report-audit-vuln-section">
     <h3>{{ vuln_name }}</h3>
-    <h4>Threshold analysis</h4>
+    <h4>{{ t('audit_threshold_analysis') }}</h4>
     <table class="summary-table">
-      <thead><tr><th>Threshold</th><th>Matching items</th><th>Percentage</th></tr></thead>
+      <thead><tr><th>{{ t('audit_tbl_threshold') }}</th><th>{{ t('audit_tbl_matching') }}</th><th>{{ t('audit_tbl_percentage') }}</th></tr></thead>
       <tbody>
         {% for row in section.threshold_analysis | default([], true) %}
         <tr>
@@ -96,26 +96,26 @@
         {% endfor %}
       </tbody>
     </table>
-    <h4>Top matches</h4>
+    <h4>{{ t('audit_top') }}</h4>
     <table class="summary-table">
-      <thead><tr><th>Score</th><th>Item</th></tr></thead>
+      <thead><tr><th>{{ t('audit_tbl_score') }}</th><th>{{ t('audit_tbl_item') }}</th></tr></thead>
       <tbody>
         {% for r in (section.results | default([], true))[0:10] %}
         <tr><td>{{ r.similarity_score | default(0, true) | audit_decimal(3) }}</td><td><code>{{ r.item_id | default('') }}</code></td></tr>
         {% endfor %}
       </tbody>
     </table>
-    <h4>Statistics</h4>
+    <h4>{{ t('report_statistics') }}</h4>
     {% if section.statistics is defined and section.statistics %}
     {% set st = section.statistics %}
     <ul>
-      <li><strong>Average similarity:</strong> {{ st.avg_score | default(none) | audit_decimal(3) }}</li>
-      <li><strong>Median similarity:</strong> {{ st.median_score | default(none) | audit_decimal(3) }}</li>
-      <li><strong>Maximum similarity:</strong> {{ st.max_score | default(none) | audit_decimal(3) }}</li>
-      <li><strong>Minimum similarity:</strong> {{ st.min_score | default(none) | audit_decimal(3) }}</li>
+      <li><strong>{{ t('audit_avg') }}:</strong> {{ st.avg_score | default(none) | audit_decimal(3) }}</li>
+      <li><strong>{{ t('audit_median') }}:</strong> {{ st.median_score | default(none) | audit_decimal(3) }}</li>
+      <li><strong>{{ t('audit_max') }}:</strong> {{ st.max_score | default(none) | audit_decimal(3) }}</li>
+      <li><strong>{{ t('audit_min') }}:</strong> {{ st.min_score | default(none) | audit_decimal(3) }}</li>
     </ul>
     {% else %}
-    <p><em>No per-section statistics available.</em></p>
+    <p><em>{{ t('audit_no_stats') }}</em></p>
     {% endif %}
     {{ macros.render_return_to_toc() }}
   </section>

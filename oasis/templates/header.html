@@ -6,25 +6,33 @@
         <h1 class="title">{% block header_title %}OASIS{% endblock %}</h1>
     </div>
     <div class="header-actions">
+        <label class="header-lang-switch" title="{{ t('ui_language_label') if t is defined else 'Interface language' }}">
+            <span class="visually-hidden">{{ t('ui_language_label') if t is defined else 'Interface language' }}</span>
+            <select id="ui-lang-select" class="header-lang-select" aria-label="{{ t('ui_language_label') if t is defined else 'Interface language' }}">
+                {% for opt in ui_language_options|default([{'code': 'en', 'name': 'English'}], true) %}
+                <option value="{{ opt.code }}"{% if (ui_lang|default('en')) == opt.code %} selected{% endif %}>{{ opt.name }}</option>
+                {% endfor %}
+            </select>
+        </label>
         <button
             id="theme-toggle"
             type="button"
             class="header-link header-theme-toggle"
-            aria-label="Toggle dark mode"
-            title="Toggle dark mode"
+            aria-label="{{ t('theme_toggle') if t is defined else 'Toggle dark mode' }}"
+            title="{{ t('theme_toggle') if t is defined else 'Toggle dark mode' }}"
         >
             <span class="theme-toggle-icon" aria-hidden="true">🌙</span>
             <span class="theme-toggle-label visually-hidden">Dark</span>
         </button>
         {% if session.get('logged_in') %}
-        <a href="{{ url_for('get_stats') }}" class="header-link header-link-reload" title="Reload">
+        <a href="{{ url_for('get_stats') }}" class="header-link header-link-reload" title="{{ t('header_reload') if t is defined else 'Reload' }}">
             <span class="header-link-icon" aria-hidden="true">🔄</span>
-            <span class="header-link-label visually-hidden">Reload</span>
+            <span class="header-link-label visually-hidden">{{ t('header_reload') if t is defined else 'Reload' }}</span>
         </a>
-        <a href="{{ url_for('logout') }}" class="header-link header-link-logout" title="Logout">
+        <a href="{{ url_for('logout') }}" class="header-link header-link-logout" title="{{ t('header_logout') if t is defined else 'Logout' }}">
             <span class="header-link-icon" aria-hidden="true">🔑</span>
-            <span class="header-link-label visually-hidden">Logout</span>
+            <span class="header-link-label visually-hidden">{{ t('header_logout') if t is defined else 'Logout' }}</span>
         </a>
         {% endif %}
     </div>
-</header> 
+</header>

@@ -1,45 +1,45 @@
 {% macro render_header(document) -%}
 # {{ document.title }}
 
-Date: {{ document.generated_at }}  
-Model: {{ document.model_name }}  
-Vulnerability: {{ document.vulnerability_name }}
+{{ t('report_date') }}: {{ document.generated_at }}  
+{{ t('report_model') }}: {{ document.model_name }}  
+{{ t('report_vulnerability') }}: {{ document.vulnerability_name }}
 {%- endmacro %}
 
 {% macro render_return_to_toc() -%}
-[Return to table of contents](#table-of-contents)
+[{{ t('report_return_toc') }}](#table-of-contents)
 
 {%- endmacro %}
 
 {% macro render_table_of_contents() -%}
 <a id="table-of-contents"></a>
 
-## Table of contents
+## {{ t('report_toc') }}
 
 | | |
 | --- | --- |
-| 📋 [Summary](#summary) | 📊 [Statistics](#statistics) |
-| 📁 [Files](#files) | 🔍 [Detailed analysis](#detailed-analysis) |
-| 💬 [Assistant](#assistant) | ⚠️ [Errors & notes](#errors--notes) |
+| 📋 [{{ t('report_summary') }}](#summary) | 📊 [{{ t('report_statistics') }}](#statistics) |
+| 📁 [{{ t('report_files') }}](#files) | 🔍 [{{ t('report_detailed_analysis') }}](#detailed-analysis) |
+| 💬 [{{ t('report_assistant') }}](#assistant) | ⚠️ [{{ t('report_errors_notes') }}](#errors--notes) |
 {%- endmacro %}
 
 {% macro render_statistics(stats) -%}
-## Statistics
+## {{ t('report_statistics') }}
 
-- Files analyzed: {{ stats.files_analyzed }}
-- Total findings: {{ stats.total_findings }}
-- Critical: {{ stats.critical_risk }}
-- High: {{ stats.high_risk }}
-- Medium: {{ stats.medium_risk }}
-- Low: {{ stats.low_risk }}
+- {{ t('report_files_analyzed') }} {{ stats.files_analyzed }}
+- {{ t('report_total_findings') }} {{ stats.total_findings }}
+- {{ t('severity_critical') }}: {{ stats.critical_risk }}
+- {{ t('severity_high') }}: {{ stats.high_risk }}
+- {{ t('severity_medium') }}: {{ stats.medium_risk }}
+- {{ t('severity_low') }}: {{ stats.low_risk }}
 
 {{ render_return_to_toc() }}
 {%- endmacro %}
 
 {% macro render_file_summary(files) -%}
-## Files
+## {{ t('report_files') }}
 
-| File | Similarity |
+| {{ t('tbl_file') }} | {{ t('tbl_similarity') }} |
 |------|------------|
 {% for file in files -%}
 | `{{ file.file_path }}` | {{ "%.3f"|format(file.similarity_score) }} |
@@ -50,12 +50,12 @@ Vulnerability: {{ document.vulnerability_name }}
 
 {% macro render_chunk_source_lines(chunk) -%}
 {% if chunk.start_line is not none and chunk.end_line is not none %}
-_Source lines {{ chunk.start_line }}-{{ chunk.end_line }} (1-based, inclusive)._
+_{{ t('source_lines') }} {{ chunk.start_line }}-{{ chunk.end_line }} (1-based, inclusive)._
 {% endif %}
 {%- endmacro %}
 
 {% macro render_chunk_notes(chunk, file_index, chunk_index) -%}
-#### Chunk {{ file_index }}.{{ chunk_index }} Notes
+#### {{ t('chunk_notes').replace('{a}', file_index|string).replace('{b}', chunk_index|string) }}
 
 {{ chunk.notes }}
 {%- endmacro %}
@@ -63,58 +63,58 @@ _Source lines {{ chunk.start_line }}-{{ chunk.end_line }} (1-based, inclusive)._
 {% macro render_finding(finding, file_index, finding_index) -%}
 <details class="report-finding-details">
 
-<summary>Finding {{ file_index }}.{{ finding_index }}: {{ finding.title }} ({{ finding.severity }})</summary>
+<summary>{{ t('finding_finding') }} {{ file_index }}.{{ finding_index }}: {{ finding.title }} ({{ finding.severity }})</summary>
 
 <div class="report-finding-body">
 
 {% if finding.vulnerable_code %}
-##### Vulnerable Code
+##### {{ t('finding_vuln_code') }}
 
 ```text
 {{ finding.vulnerable_code }}
 ```
 {% endif %}
 
-##### Explanation
+##### {{ t('finding_explanation') }}
 
 {{ finding.explanation }}
 
 {% if finding.impact %}
-##### Impact
+##### {{ t('finding_impact') }}
 
 {{ finding.impact }}
 {% endif %}
 {% if finding.entry_point %}
-##### Entry Point
+##### {{ t('finding_entry_point') }}
 
 {{ finding.entry_point }}
 {% endif %}
 {% if finding.execution_path_diagram %}
-##### Execution Path
+##### {{ t('finding_exec_path') }}
 
 ```text
 {{ finding.execution_path_diagram }}
 ```
 {% endif %}
 {% if finding.http_methods %}
-##### HTTP Methods
+##### {{ t('finding_http_methods') }}
 
 {{ finding.http_methods | join(", ") }}
 {% endif %}
 {% if finding.manipulable_parameters %}
-##### Parameters
+##### {{ t('finding_parameters') }}
 
 {{ finding.manipulable_parameters | join(", ") }}
 {% endif %}
 {% if finding.exploitation_steps %}
-##### Exploitation Steps
+##### {{ t('finding_exploit_steps') }}
 
 {% for step in finding.exploitation_steps %}
 - {{ step }}
 {% endfor %}
 {% endif %}
 {% if finding.example_payloads %}
-##### Example Payloads
+##### {{ t('finding_example_payloads') }}
 
 {% for payload in finding.example_payloads %}
 - `{{ payload }}`
@@ -131,22 +131,22 @@ _Source lines {{ chunk.start_line }}-{{ chunk.end_line }} (1-based, inclusive)._
 {% endfor %}
 {% endif %}
 {% if finding.exploitation_conditions %}
-##### Conditions
+##### {{ t('finding_conditions') }}
 
 {{ finding.exploitation_conditions }}
 {% endif %}
 {% if finding.remediation %}
-##### Remediation
+##### {{ t('finding_remediation') }}
 
 {{ finding.remediation }}
 {% endif %}
 {% if finding.validation %}
-##### Validation (deterministic)
+##### {{ t('finding_validation') }}
 
 **{{ finding.validation.status }}** (confidence {{ "%.2f"|format(finding.validation.confidence) }}){% if finding.validation.summary %} — {{ finding.validation.summary }}{% endif %}
 {% endif %}
 {% if finding.secure_code_example %}
-##### Secure Example
+##### {{ t('finding_secure_example') }}
 
 ```text
 {{ finding.secure_code_example }}

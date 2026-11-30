@@ -804,3 +804,52 @@ class TestOasisInitFlow(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestUiLanguageCli(unittest.TestCase):
+    def _parser(self):
+        return OasisScanner().setup_argument_parser()
+
+    def _parse(self, parser, *extra):
+        with tempfile.TemporaryDirectory() as td:
+            return parser.parse_args(["-i", td, *extra])
+
+    def test_ui_lang_defaults_to_none(self):
+        args = self._parse(self._parser())
+        self.assertIsNone(args.ui_lang)
+
+    def test_ui_lang_accepts_pl_and_alias(self):
+        args = self._parse(self._parser(), "--ui-lang", "pl")
+        self.assertEqual(args.ui_lang, "pl")
+        args = self._parse(self._parser(), "--ui-language", "pl")
+        self.assertEqual(args.ui_lang, "pl")
+
+    def test_ui_lang_rejects_unknown(self):
+        with self.assertRaises(SystemExit):
+            self._parse(self._parser(), "--ui-lang", "xx")
+
+    def test_report_language_accepts_pl(self):
+        args = self._parse(self._parser(), "-l", "pl")
+        self.assertEqual(args.language, "pl")
+
+    def test_language_help_lists_polish(self):
+        from oasis.config import LANGUAGES
+
+        self.assertIn("pl", LANGUAGES)
+        help_pl = OasisScanner._language_help_text("pl")
+        self.assertIn("Jezyk raportow", help_pl)
+        self.assertIn("(pl)", help_pl)
+        help_en = OasisScanner._language_help_text("en")
+        self.assertIn("Language for reports", help_en)
+
+    def test_polish_env_translates_parser_description(self):
+        import os
+        from unittest.mock import patch as mock_patch
+
+        with mock_patch.dict(os.environ, {"OASIS_UI_LANG": "pl"}):
+            parser = OasisScanner().setup_argument_parser()
+        self.assertIn("System Identyfikacji", parser.description)
+        with mock_patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("OASIS_UI_LANG", None)
+            parser_en = OasisScanner().setup_argument_parser()
+        self.assertIn("Security Intelligence Scanner", parser_en.description)

@@ -23,6 +23,14 @@ from .config import (
 )
 
 # Import from other modules
+from .helpers.ui_i18n import (
+    SUPPORTED_UI_LANGUAGES,
+    cli_group,
+    cli_help,
+    language_options,
+    resolve_ui_lang,
+    t as ui_t,
+)
 from .tools import generate_timestamp, setup_logging, logger, display_logo, get_vulnerability_mapping
 from .backends import create_embed_model_manager, create_model_manager
 from .helpers.report_consolidation import write_consolidated_report
@@ -111,7 +119,7 @@ class OasisScanner:
         raise argparse.ArgumentTypeError("Expected 'yes' or 'no'")
 
     @staticmethod
-    def _language_help_text() -> str:
+    def _language_help_text(lang: object = "en") -> str:
         """
         Build help text for language flag, including supported codes.
         """
@@ -119,10 +127,7 @@ class OasisScanner:
             f"{meta.get('name', code)} ({code})"
             for code, meta in LANGUAGES.items()
         )
-        return (
-            "Language for reports (default: en).\n"
-            f"Supported: {supported}"
-        )
+        return cli_help("language", lang, supported=supported)
 
     # Chunk size strategy (embedding text window):
     # - ``chunk_size_is_manual`` is set in ``_init_arguments`` when the user passes ``--chunk-size``.
@@ -285,24 +290,22 @@ class OasisScanner:
                     return lines
                 return super()._split_lines(text, width)
 
+        _cli_lang = resolve_ui_lang(os.environ.get("OASIS_UI_LANG"))
+        _H = lambda key, **kw: cli_help(key, _cli_lang, **kw)
+        _G = lambda slug: cli_group(slug, _cli_lang)
         parser = argparse.ArgumentParser(
-            description='🏝️  OASIS - Open Automated Security Intelligence Scanner',
+            description='🏝️  ' + ui_t('cli_description', _cli_lang),
             formatter_class=CustomFormatter
         )
         
         # Input/Output Options
-        io_group = parser.add_argument_group('Input/Output Options')
+        io_group = parser.add_argument_group(_G('input_output_options'))
         io_group.add_argument(
             '-i',
             '--input',
             dest='input_path',
             type=str,
-            help=(
-                'Path to file, directory, or .txt file containing paths to analyze. '
-                'Report output is grouped by a project name taken from the last directory segment '
-                'when you pass a directory (recommended), or the parent folder of a file. '
-                'Avoid using only . or / so runs stay easy to find in the dashboard.'
-            ),
+            help=_H('input'),
         )
         io_group.add_argument(
             '-pn',
@@ -310,11 +313,7 @@ class OasisScanner:
             dest='project_name',
             type=OasisScanner._project_name_cli_type,
             default=None,
-            help=(
-                "Optional project alias used for report grouping/filtering in the dashboard. "
-                "When provided, it overrides the default project name derived from --input. "
-                "Allowed characters: letters, digits, '_' and '-'."
-            ),
+            help=_H('project_name'),
         )
         io_group.add_argument(
             '--diff-against',
@@ -322,39 +321,34 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='PATH',
-            help='Write a diff report (diff/diff_report.json + .md) comparing this run with a baseline: path to a run directory, model directory, json directory, or canonical JSON file',
+            help=_H('diff_against'),
         )
         io_group.add_argument(
             '-of',
             '--output-format',
             type=OasisScanner._output_format_cli_type,
             default=DEFAULT_ARGS['OUTPUT_FORMAT'],
-            help=(
-                f'Output format(s): comma-separated or "all" for '
-                f'{", ".join(REPORT["OUTPUT_FORMATS"])} (default: {DEFAULT_ARGS["OUTPUT_FORMAT"]}). '
-                f'Tokens are case-insensitive; spaces around commas are ignored.'
-            ),
+            help=_H('output_format', formats=', '.join(REPORT['OUTPUT_FORMATS']), default=DEFAULT_ARGS['OUTPUT_FORMAT']),
         )
         io_group.add_argument('-x', '--extensions', type=str,
-                            help='Comma-separated list of file extensions to analyze (e.g., "py,js,java")')
+                            help=_H('extensions'))
         io_group.add_argument(
             '-l', '--language',
             dest='language',
             type=str,
             default='en',
-            help=self._language_help_text(),
+            help=self._language_help_text(_cli_lang),
         )
         
         # Analysis Configuration
-        analysis_group = parser.add_argument_group('Analysis Configuration')
+        analysis_group = parser.add_argument_group(_G('analysis_configuration'))
         analysis_group.add_argument(
             '-eat',
             '--embeddings-analyze-type',
             choices=['file', 'function'],
             default=DEFAULT_ARGS['EMBEDDING_ANALYSIS_TYPE'],
             help=(
-                'Analyze code by entire file or by individual functions [EXPERIMENTAL] '
-                f'(default: {DEFAULT_ARGS["EMBEDDING_ANALYSIS_TYPE"]})'
+                _H('embeddings_analyze_type', default=DEFAULT_ARGS['EMBEDDING_ANALYSIS_TYPE'])
             ),
         )
         analysis_group.add_argument(
@@ -363,7 +357,7 @@ class OasisScanner:
             type=int,
             default=2,
             metavar='N',
-            help='Maximum context-expand retries after verify detects structured-output issues (default: 2)',
+            help=_H('langgraph_max_expand'),
         )
         analysis_group.add_argument(
             '--validate-findings',
@@ -371,15 +365,14 @@ class OasisScanner:
             action='store_true',
             default=True,
             help=(
-                'Run deterministic finding validation during the scan and embed verdicts '
-                'in the reports (default: on)'
+                _H('validate_findings')
             ),
         )
         analysis_group.add_argument(
             '--no-validate-findings',
             dest='validate_findings',
             action='store_false',
-            help='Skip scan-time finding validation (verdicts stay on-demand from the dashboard)',
+            help=_H('no_validate_findings'),
         )
         analysis_group.add_argument(
             '--validate-findings-budget',
@@ -387,7 +380,7 @@ class OasisScanner:
             type=float,
             default=120.0,
             metavar='SEC',
-            help='Total wall-clock budget (seconds) for scan-time finding validation per scan (default: 120)',
+            help=_H('validate_findings_budget'),
         )
         analysis_group.add_argument(
             '--validate-findings-narrative',
@@ -395,8 +388,7 @@ class OasisScanner:
             action='store_true',
             default=False,
             help=(
-                'Add a thinking-enabled LLM narrative to each scan-time finding verdict '
-                '(uses the deep model; off by default, increases scan time)'
+                _H('validate_findings_narrative')
             ),
         )
         analysis_group.add_argument(
@@ -405,15 +397,14 @@ class OasisScanner:
             action='store_true',
             default=True,
             help=(
-                'Drop findings whose source lines carry an ignore marker '
-                '(e.g. # noqa, # oasisignore) before validation and reports (default: on)'
+                _H('inline_ignore')
             ),
         )
         analysis_group.add_argument(
             '--no-inline-ignore',
             dest='inline_ignore',
             action='store_false',
-            help='Keep inline-ignored findings in the reports',
+            help=_H('no_inline_ignore'),
         )
         analysis_group.add_argument(
             '--inline-ignore-tokens',
@@ -422,8 +413,7 @@ class OasisScanner:
             default=None,
             metavar='CSV',
             help=(
-                'Comma-separated ignore markers honored on source lines '
-                f'(default: {",".join(DEFAULT_INLINE_IGNORE_TOKENS)})'
+                _H('inline_ignore_tokens', tokens=','.join(DEFAULT_INLINE_IGNORE_TOKENS))
             ),
         )
         analysis_group.add_argument(
@@ -431,8 +421,7 @@ class OasisScanner:
             dest='poc_hints',
             action='store_true',
             help=(
-                'Log optional high-level PoC hint bullets derived from structured findings only; '
-                'does not call the LLM for new exploit code'
+                _H('poc_hints')
             ),
         )
         analysis_group.add_argument(
@@ -440,8 +429,7 @@ class OasisScanner:
             dest='poc_assist',
             action='store_true',
             help=(
-                'Ask the deep model for a standalone executable PoC script or commands from findings; '
-                'output is logged only — OASIS does not run generated code'
+                _H('poc_assist')
             ),
         )
         analysis_group.add_argument(
@@ -449,14 +437,14 @@ class OasisScanner:
             dest='custom_instructions',
             default=None,
             metavar='TEXT',
-            help='Additional instructions appended to deep-analysis and PoC-assist prompts (defensive review context)',
+            help=_H('custom_instructions'),
         )
         analysis_group.add_argument(
             '--custom-instructions-file',
             dest='custom_instructions_file',
             default=None,
             metavar='PATH',
-            help='UTF-8 file with extra instructions for deep analysis and PoC assist (combined with --custom-instructions)',
+            help=_H('custom_instructions_file'),
         )
         analysis_group.add_argument(
             '--suppressions-file',
@@ -464,13 +452,13 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='PATH',
-            help='JSON registry of suppressed finding fingerprints; matching findings are exported with a native SARIF suppressions entry (default: none)',
+            help=_H('suppressions_file'),
         )
         analysis_group.add_argument(
             '--write-suppression-candidates',
             dest='write_suppression_candidates',
             action='store_true',
-            help='Write suppression_candidates.json in the run output listing every finding fingerprint to copy into a suppressions registry',
+            help=_H('write_suppression_candidates'),
         )
         analysis_group.add_argument(
             '--fail-on',
@@ -478,39 +466,36 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='SEVERITY',
-            help='Exit with code 3 when the run reports findings at or above this severity [critical, high, medium, low] (case-insensitive)',
+            help=_H('fail_on'),
         )
         analysis_group.add_argument('-t', '--threshold', type=float, default=DEFAULT_ARGS['THRESHOLD'], 
-                                    help=f'Similarity threshold (default: {DEFAULT_ARGS["THRESHOLD"]})')
+                                    help=_H('threshold', default=DEFAULT_ARGS['THRESHOLD']))
         analysis_group.add_argument('-v', '--vulns', type=str, default=DEFAULT_ARGS['VULNS'], 
-                                    help=self.get_vulnerability_help())
+                                    help=self.get_vulnerability_help(_cli_lang))
         analysis_group.add_argument('-ch', '--chunk-size', type=int,
-                                    help=f'Maximum size of text chunks for embedding (default: {DEFAULT_ARGS["CHUNK_SIZE"]})')
+                                    help=_H('chunk_size', default=DEFAULT_ARGS['CHUNK_SIZE']))
         
         # Model Selection
-        model_group = parser.add_argument_group('Model Selection')
+        model_group = parser.add_argument_group(_G('model_selection'))
         model_group.add_argument('-m', '--models', type=str,
-                                help='Comma-separated list of models to use (bypasses interactive selection - use `all` to use all models)')
+                                help=_H('models'))
         model_group.add_argument('-sm', '--scan-model', dest='scan_model', type=str,
-                                help='Model to use for quick scanning (default: same as main model)')
+                                help=_H('scan_model'))
         model_group.add_argument('-mt', '--model-thinking', dest='model_thinking', type=self._parse_yes_no_flag, default=False, metavar='yes|no',
-                                help='Enable/disable thinking for deep analysis models [yes,no] (default: no)')
+                                help=_H('model_thinking'))
         model_group.add_argument('-smt', '--small-model-thinking', dest='small_model_thinking', type=self._parse_yes_no_flag, default=False, metavar='yes|no',
-                                help='Enable/disable thinking for the quick scan model [yes,no] (default: no)')
+                                help=_H('small_model_thinking'))
         model_group.add_argument(
             '-em',
             '--embed-model',
             type=OasisScanner._embed_model_cli_type,
             default=[DEFAULT_ARGS['EMBED_MODEL']],
             help=(
-                'Embedding model to use. In audit mode, accepts a CSV list of models '
-                '(e.g., "modelA,modelB") which are evaluated independently; in all other '
-                'modes, only the first model in the list is used. '
-                f'Default: {DEFAULT_ARGS["EMBED_MODEL"]}'
+                _H('embed_model', default=DEFAULT_ARGS['EMBED_MODEL'])
             ),
         )
         model_group.add_argument('-lm', '--list-models', action='store_true',
-                                help='List available models and exit')
+                                help=_H('list_models'))
         model_group.add_argument(
             '--provider',
             dest='provider',
@@ -518,9 +503,7 @@ class OasisScanner:
             default=None,
             metavar='{ollama,openai}',
             help=(
-                'Model backend: "ollama" (native Ollama API, auto-pull) or "openai" '
-                '(OpenAI-compatible server: vLLM, LM Studio, llama.cpp, LocalAI...) '
-                '(default: ollama, env OASIS_LLM_PROVIDER)'
+                _H('provider')
             ),
         )
         model_group.add_argument(
@@ -530,8 +513,7 @@ class OasisScanner:
             default=None,
             metavar='URL',
             help=(
-                'Base URL of the OpenAI-compatible server, e.g. https://llm.example.com/v1 '
-                '(default: http://localhost:8000/v1, env OASIS_OPENAI_BASE_URL)'
+                _H('api_base')
             ),
         )
         model_group.add_argument(
@@ -540,7 +522,7 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='KEY',
-            help='API key for the OpenAI-compatible server (default: env OASIS_OPENAI_API_KEY, else "local")',
+            help=_H('api_key'),
         )
         model_group.add_argument(
             '--embed-provider',
@@ -549,10 +531,7 @@ class OasisScanner:
             default=None,
             metavar='{ollama,openai}',
             help=(
-                'Embedding backend, resolved independently from --provider (chat): "ollama" '
-                '(native Ollama API, default) or "openai" (OpenAI-compatible embedding server: '
-                'vLLM, llama.cpp, LiteLLM...), so chat and embedding workloads can run on '
-                'separate servers (env OASIS_EMBED_PROVIDER)'
+                _H('embed_provider')
             ),
         )
         model_group.add_argument(
@@ -562,8 +541,7 @@ class OasisScanner:
             default=None,
             metavar='URL',
             help=(
-                'Base URL of the OpenAI-compatible embedding server, e.g. http://localhost:8000/v1 '
-                '(default: env OASIS_EMBED_OPENAI_BASE_URL)'
+                _H('embed_api_base')
             ),
         )
         model_group.add_argument(
@@ -573,8 +551,7 @@ class OasisScanner:
             default=None,
             metavar='KEY',
             help=(
-                'API key for the OpenAI-compatible embedding server '
-                '(default: env OASIS_EMBED_OPENAI_API_KEY, else "local")'
+                _H('embed_api_key')
             ),
         )
         model_group.add_argument(
@@ -585,38 +562,46 @@ class OasisScanner:
             default=None,
             metavar='MODEL',
             help=(
-                'Consolidation model: after a multi-model run (-m a,b) merge the per-model '
-                'findings into one consolidated report (deterministic fingerprint groups; '
-                'the model synthesizes the narrative; default: off)'
+                _H('report_model')
             ),
         )
         
         # Cache Management
-        cache_group = parser.add_argument_group('Cache Management', 'Options for managing cache files')
+        cache_group = parser.add_argument_group(_G('cache_management'))
         cache_group.add_argument('-cce', '--clear-cache-embeddings', action='store_true',
-                                help='Clear embeddings cache before starting')
+                                help=_H('clear_cache_embeddings'))
         cache_group.add_argument('-ccs', '--clear-cache-scan', action='store_true',
-                                help='Clear scan analysis cache for the current analysis type')
+                                help=_H('clear_cache_scan'))
         cache_group.add_argument('-cd', '--cache-days', type=int, default=DEFAULT_ARGS['CACHE_DAYS'], 
-                                help=f'Maximum age of cache in days (default: {DEFAULT_ARGS["CACHE_DAYS"]})')
+                                help=_H('cache_days', default=DEFAULT_ARGS['CACHE_DAYS']))
         
         # Web Interface
-        web_group = parser.add_argument_group('Web Interface')
+        web_group = parser.add_argument_group(_G('web_interface'))
         web_group.add_argument('-w', '--web', action='store_true',
-                            help='Serve reports via a web interface')
+                            help=_H('web'))
         web_group.add_argument('-we', '--web-expose', dest='web_expose', type=str, default='local',
-                            help='Web interface exposure (local: 127.0.0.1, all: 0.0.0.0) (default: local)')
+                            help=_H('web_expose'))
         web_group.add_argument('-wpw', '--web-password', dest='web_password', type=str,
-                            help='Web interface password (if not specified, a random password will be generated)')
+                            help=_H('web_password'))
         web_group.add_argument('-wp', '--web-port', dest='web_port', type=int, default=5000,
-                            help='Web interface port (default: 5000)')
+                            help=_H('web_port'))
+        web_group.add_argument(
+            '--ui-lang', '--ui-language', dest='ui_lang', type=str, default=None,
+            choices=sorted(SUPPORTED_UI_LANGUAGES),
+            metavar='{' + ','.join(sorted(SUPPORTED_UI_LANGUAGES)) + '}',
+            help=(
+                _H('ui_language', supported=', '.join(
+                f"{opt['name']} ({opt['code']})" for opt in language_options()
+            ))
+            ),
+        )
         web_group.add_argument(
             '--web-ollama-url',
             dest='web_ollama_url',
             default=None,
             metavar='URL',
             help=(
-                'Ollama API URL for dashboard assistant chat (default: same as --ollama-url when unset in env OASIS_WEB_OLLAMA_URL)'
+                _H('web_ollama_url')
             ),
         )
         web_group.add_argument(
@@ -625,7 +610,7 @@ class OasisScanner:
             choices=LLM_PROVIDER_CHOICES,
             default=None,
             metavar='{ollama,openai}',
-            help='Model backend for the dashboard assistant (default: same as --provider)',
+            help=_H('web_provider'),
         )
         web_group.add_argument(
             '--web-api-base',
@@ -633,7 +618,7 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='URL',
-            help='OpenAI-compatible base URL for the dashboard assistant (default: same as --api-base)',
+            help=_H('web_api_base'),
         )
         web_group.add_argument(
             '--web-api-key',
@@ -641,7 +626,7 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='KEY',
-            help='API key for the dashboard assistant backend (default: same as --api-key)',
+            help=_H('web_api_key'),
         )
         web_group.add_argument(
             '--web-embed-provider',
@@ -649,7 +634,7 @@ class OasisScanner:
             choices=LLM_PROVIDER_CHOICES,
             default=None,
             metavar='{ollama,openai}',
-            help='Embedding backend for assistant RAG queries (default: same as --embed-provider)',
+            help=_H('web_embed_provider'),
         )
         web_group.add_argument(
             '--web-embed-api-base',
@@ -657,7 +642,7 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='URL',
-            help='OpenAI-compatible base URL for assistant RAG embeddings (default: same as --embed-api-base)',
+            help=_H('web_embed_api_base'),
         )
         web_group.add_argument(
             '--web-embed-api-key',
@@ -665,57 +650,57 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='KEY',
-            help='API key for assistant RAG embeddings (default: same as --embed-api-key)',
+            help=_H('web_embed_api_key'),
         )
         web_group.add_argument(
             '--web-embed-model',
             dest='web_embed_model',
             default=None,
             metavar='MODEL',
-            help='Embedding model name for assistant RAG (defaults to report embed_model or nomic-embed-text)',
+            help=_H('web_embed_model'),
         )
         _rag = parser.add_mutually_exclusive_group()
         _rag.add_argument(
             '--web-assistant-rag',
             dest='web_assistant_rag',
             action='store_true',
-            help='Enable embedding-cache RAG for dashboard assistant when cache is available',
+            help=_H('web_assistant_rag'),
         )
         _rag.add_argument(
             '--no-web-assistant-rag',
             dest='web_assistant_rag',
             action='store_false',
-            help='Disable embedding-cache RAG for the dashboard assistant',
+            help=_H('no_web_assistant_rag'),
         )
         parser.set_defaults(web_assistant_rag=True)
         
         # Logging and Debug
-        logging_group = parser.add_argument_group('Logging and Debug')
+        logging_group = parser.add_argument_group(_G('logging_and_debug'))
         logging_group.add_argument('-d', '--debug', action='store_true',
-                                help='Enable debug output')
+                                help=_H('debug'))
         logging_group.add_argument('-s', '--silent', action='store_true',
-                                help='Disable all output messages')
+                                help=_H('silent'))
         
         # Special Modes
-        special_group = parser.add_argument_group('Special Modes')
+        special_group = parser.add_argument_group(_G('special_modes'))
         special_group.add_argument('-a', '--audit', action='store_true',
-                                help='Run embedding distribution analysis')
+                                help=_H('audit'))
         special_group.add_argument('-ol', '--ollama-url', dest='ollama_url', type=str, 
-                                help='Ollama URL (default: http://localhost:11434)')
+                                help=_H('ollama_url'))
         special_group.add_argument('-V', '--version', action='store_true',
-                                help='Show OASIS version and exit')
+                                help=_H('version'))
         update_group = special_group.add_mutually_exclusive_group()
         update_group.add_argument(
             '--check-update',
             dest='check_update',
             action='store_true',
-            help='Compare this install to the latest stable GitHub release and exit',
+            help=_H('check_update'),
         )
         update_group.add_argument(
             '--self-update',
             dest='self_update',
             action='store_true',
-            help='Upgrade from the latest stable GitHub release (requires pipx on PATH)',
+            help=_H('self_update'),
         )
 
         return parser
@@ -744,7 +729,7 @@ class OasisScanner:
                 return f"error: --analyze-type was removed ({tok!r}).\n{body}"
         return None
 
-    def get_vulnerability_help(self) -> str:
+    def get_vulnerability_help(self, lang: object = "en") -> str:
         """
         Generate help text for vulnerability arguments
 
@@ -752,16 +737,10 @@ class OasisScanner:
             Help text for vulnerability arguments
         """
         vuln_map = get_vulnerability_mapping()
-        vuln_list = []
-        vuln_list.extend(
-            f"{tag:<8} - {vuln['name']}" for tag, vuln in vuln_map.items()
+        tags = chr(10).join(
+            f"  {tag:<8} - {vuln['name']}" for tag, vuln in vuln_map.items()
         )
-        vuln_list = [f"{tag:<8} - {vuln['name']}" for tag, vuln in vuln_map.items()]
-        return (
-            "Vulnerability types to check (comma-separated).\nAvailable tags:\n"
-            + "\n".join(f"  {v}" for v in vuln_list)
-            + "\n\nUse 'all' to check all vulnerabilities (default)"
-        )
+        return cli_help("vulns", lang, tags=tags)
 
     def run_analysis_mode(self, main_models, scan_model, vuln_mapping):
         """
@@ -995,6 +974,7 @@ class OasisScanner:
                 web_embed_api_base=getattr(self.args, "web_embed_api_base", None),
                 web_embed_api_key=getattr(self.args, "web_embed_api_key", None),
                 web_assistant_rag=bool(getattr(self.args, "web_assistant_rag", True)),
+                ui_lang=getattr(self.args, "ui_lang", None),
                 default_ollama_url=getattr(self.args, "ollama_url", None),
                 default_provider=getattr(self.args, "provider", None),
                 default_api_base=getattr(self.args, "api_base", None),
@@ -1382,6 +1362,7 @@ class OasisScanner:
                     source_models=main_models,
                     backend=self.ollama_manager,
                     report_model=self.args.report_model,
+                    language=getattr(self.args, "language", "en"),
                 )
             except OSError as exc:
                 logger.warning("Consolidated report generation failed: %s", exc)

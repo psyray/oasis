@@ -335,7 +335,7 @@ DashboardApp.updateDatesForModels = function(card, modelNames, vulnType) {
                     DashboardApp._appendTextMessage(
                         datesContainer,
                         'no-dates',
-                        'No dates available for this model',
+                        DashboardApp.t('no_dates_model', 'No dates available for this model'),
                         'span'
                     );
                 }
@@ -401,7 +401,7 @@ DashboardApp.updateDatesForVulnerability = function(vulnElement, vulnType) {
                     DashboardApp._appendTextMessage(
                         datesContainer,
                         'no-dates',
-                        'No dates available for this vulnerability',
+                        DashboardApp.t('no_dates_vuln', 'No dates available for this vulnerability'),
                         'span'
                     );
                 }

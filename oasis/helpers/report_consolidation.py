@@ -30,6 +30,7 @@ from ..schemas.consolidated_report import (
     ConsolidatedReportDocument,
 )
 from ..tools import generate_timestamp
+from .ui_i18n import normalize_ui_lang, t as _cons_t
 from .misc import load_json_document
 from .report_diff import iter_findings_from_document, iter_json_document_paths
 
@@ -233,36 +234,37 @@ def synthesize_narrative(
 
 
 def _consolidated_markdown_lines(doc: ConsolidatedReportDocument) -> List[str]:
+    lang = normalize_ui_lang(getattr(doc, "language", "en"))
     model_count = len(doc.source_models)
     lines = [
         f"# {doc.title}",
         "",
-        f"- **Models**: {', '.join(doc.source_models)}",
-        f"- **Generated**: {doc.generated_at}",
+        f"- **{_cons_t('cons_tbl_models', lang, 'Models')}**: {', '.join(doc.source_models)}",
+        f"- **{_cons_t('cons_generated', lang, 'Generated')}**: {doc.generated_at}",
         "",
-        "## Summary",
+        "## " + _cons_t("cons_summary", lang, "Summary"),
         "",
-        f"- **Finding groups**: {doc.counts.total_groups}",
-        f"- **Confirmed by all models**: {doc.counts.confirmed_by_all}",
-        f"- **Confirmed by several models**: {doc.counts.confirmed_by_several}",
-        f"- **Single-model findings**: {doc.counts.single_model}",
+        f"- **{_cons_t('cons_total_groups', lang, 'Finding groups')}**: {doc.counts.total_groups}",
+        f"- **{_cons_t('cons_confirmed_all', lang, 'Confirmed by all models')}**: {doc.counts.confirmed_by_all}",
+        f"- **{_cons_t('cons_confirmed_several', lang, 'Confirmed by several models')}**: {doc.counts.confirmed_by_several}",
+        f"- **{_cons_t('cons_single_model', lang, 'Single-model findings')}**: {doc.counts.single_model}",
         "",
     ]
-    lines.extend(["## Narrative", ""])
+    lines.extend(["## " + _cons_t("cons_narrative", lang, "Narrative"), ""])
     if doc.narrative:
         if doc.narrative.overview:
-            lines.extend(["### Overview", "", doc.narrative.overview, ""])
+            lines.extend(["### " + _cons_t("cons_overview", lang, "Overview"), "", doc.narrative.overview, ""])
         if doc.narrative.priorities_markdown:
-            lines.extend(["### Priorities", "", doc.narrative.priorities_markdown, ""])
+            lines.extend(["### " + _cons_t("cons_priorities", lang, "Priorities"), "", doc.narrative.priorities_markdown, ""])
         if doc.narrative.guidance_markdown:
-            lines.extend(["### Remediation guidance", "", doc.narrative.guidance_markdown, ""])
+            lines.extend(["### " + _cons_t("cons_remediation_guidance", lang, "Remediation guidance"), "", doc.narrative.guidance_markdown, ""])
     else:
-        lines.extend(["_(unavailable — the deterministic grouping below stands on its own)_", ""])
+        lines.extend(["_(" + _cons_t("cons_narrative_na", lang, "unavailable — the deterministic grouping below stands on its own") + ")_", ""])
 
     def _group_table(rows: List[ConsolidatedFindingGroup]) -> List[str]:
         if not rows:
-            return ["_(none)_", ""]
-        table = ["| Severity | Vulnerability | File | Title | Models |", "|---|---|---|---|---|"]
+            return ["_(" + _cons_t("cons_none", lang, "(none)") + ")_", ""]
+        table = ["| " + _cons_t("cons_tbl_severity", lang, "Severity") + " | " + _cons_t("cons_tbl_vuln", lang, "Vulnerability") + " | " + _cons_t("tbl_file", lang, "File") + " | " + _cons_t("cons_tbl_title", lang, "Title") + " | " + _cons_t("cons_tbl_models", lang, "Models") + " |", "|---|---|---|---|---|"]
         for group in rows:
             severity = max(
                 (group.severity_by_model.get(model, "") for model in group.confirming_models),
@@ -276,11 +278,11 @@ def _consolidated_markdown_lines(doc: ConsolidatedReportDocument) -> List[str]:
         table.append("")
         return table
 
-    lines.extend(["## Confirmed by all models", ""])
+    lines.extend(["## " + _cons_t("cons_confirmed_all", lang, "Confirmed by all models"), ""])
     lines.extend(_group_table([g for g in doc.groups if len(g.confirming_models) >= model_count]))
-    lines.extend(["## Confirmed by several models", ""])
+    lines.extend(["## " + _cons_t("cons_confirmed_several", lang, "Confirmed by several models"), ""])
     lines.extend(_group_table([g for g in doc.groups if 1 < len(g.confirming_models) < model_count]))
-    lines.extend(["## Single-model findings", ""])
+    lines.extend(["## " + _cons_t("cons_single_model", lang, "Single-model findings"), ""])
     lines.extend(_group_table([g for g in doc.groups if len(g.confirming_models) == 1]))
     return lines
 
@@ -292,6 +294,7 @@ def write_consolidated_report(
     backend: Optional[ModelBackend] = None,
     report_model: Optional[str] = None,
     digest_max_chars: Optional[int] = None,
+    language: str = "en",
 ) -> Optional[Dict[str, Any]]:
     """
     Merge per-model canonical vulnerability documents under ``output_dir`` into
@@ -335,7 +338,10 @@ def write_consolidated_report(
         )
 
     project, analysis_root = _first_source_document_meta(run_dir)
+    lang = normalize_ui_lang(language)
     doc = ConsolidatedReportDocument(
+        title=_cons_t("cons_title", lang, "Consolidated multi-model report"),
+        language=lang,
         generated_at=generate_timestamp(),
         source_models=model_names,
         project=project,
