@@ -9,9 +9,10 @@ is the default and the fallback: any missing key falls back to English.
 1. Copy `en.json` to `<code>.json` (e.g. `de.json`). Keep every key;
    translate only the values.
 2. Validate JSON syntax: `python -m json.tool oasis/locale/<code>.json`.
-3. Run the parity suite: `python -m pytest tests/test_ui_i18n.py -q`.
+3. Run the parity suite from the repository root:
+   `PYTHONPATH="$(pwd)" pipx run --spec . python -m unittest tests.test_ui_i18n`.
 4. Restart the dashboard: the language appears automatically in the header
-   dropdown, in `--ui-lang` choices and in the `/api/ui-strings` endpoint.
+   dropdown and in the `--ui-lang` choices.
 
 ## Notes for translators
 
@@ -19,5 +20,8 @@ is the default and the fallback: any missing key falls back to English.
 - French typography uses non-breaking spaces before `: ; ! ?` and `« »`;
   Polish keeps full diacritics (UTF-8 everywhere).
 - CLI help values keep flags, env vars, model names and commands untranslated.
+- Keep every `{placeholder}` of the English value.
+- Keys prefixed `asst_` mirror `DashboardApp.ASSISTANT_UI`
+  (`static/js/dashboard/assistant-constants.js`).
 - The French translation (`fr.json`) was contributed as a tribute to the
   OASIS author for this wonderful software — merci !

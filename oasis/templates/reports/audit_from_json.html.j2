@@ -11,7 +11,7 @@
   {% if document.analysis_root is defined and document.analysis_root %}
   <p><strong>{{ t('report_analysis_root') }}:</strong> <code class="report-meta-code">{{ document.analysis_root }}</code></p>
   {% endif %}
-  <p><strong>OASIS version:</strong> {{ document.oasis_version | default('') }}</p>
+  <p><strong>{{ t('report_oasis_version') }}</strong> {{ document.oasis_version | default('') }}</p>
   <p><strong>{{ t('exec_embedding_model') }}</strong> {{ document.embedding_model | default('') }}</p>
   <p><strong>{{ t('audit_total_files') }}</strong> {{ document.total_files_analyzed | default(0, true) }}</p>
 
@@ -56,7 +56,7 @@
   <h2 id="audit-vuln-stats">{{ t('audit_vuln_stats') }}</h2>
   {% if document.vulnerability_statistics %}
   <table class="summary-table">
-    <thead><tr><th>{{ t('audit_tbl_metric') }}</th><th>{{ t('audit_tbl_total') }}</th><th>{{ t('severity_high') }}</th><th>{{ t('severity_medium') }}</th><th>{{ t('severity_low') }}</th></tr></thead>
+    <thead><tr><th>{{ t('md_vuln_type') }}</th><th>{{ t('audit_tbl_total') }}</th><th>{{ t('severity_high') }}</th><th>{{ t('severity_medium') }}</th><th>{{ t('severity_low') }}</th></tr></thead>
     <tbody>
       {% for row in document.vulnerability_statistics %}
       <tr>

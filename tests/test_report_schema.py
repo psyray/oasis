@@ -2806,10 +2806,6 @@ class TestDiffReportSchema(unittest.TestCase):
             DiffReportDocument(generated_at="x", report_type="vulnerability")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 @unittest.skipIf(Report is None, "oasis.report dependencies are unavailable")
 class TestReportFrenchRendering(unittest.TestCase):
     """Spot checks that French report rendering uses fr.json strings."""
@@ -2981,9 +2977,57 @@ class TestReportPolishRendering(unittest.TestCase):
         )
         chunk = ChunkDeepAnalysis(findings=[finding], start_line=1, end_line=5)
         md_pl = chunk_analysis_to_markdown(chunk, 0, "pl")
-        for expected in ("Ustalenie 1", "Ważność", "Wpływ", "Naprawa"):
+        for expected in ("Ustalenie 1", "Istotność", "Wpływ", "Naprawa"):
             self.assertIn(expected, md_pl)
         self.assertNotIn("Finding 1", md_pl)
         md_en = chunk_analysis_to_markdown(chunk, 0)
         self.assertIn("Finding 1", md_en)
         self.assertIn("Severity", md_en)
+
+
+@unittest.skipIf(Report is None, "oasis.report dependencies are unavailable")
+class TestLocalizedAuditMarkdown(unittest.TestCase):
+    """The dashboard must parse audit Markdown whatever the report language."""
+
+    METRICS = {
+        "count": 10, "total_items": 12, "scored_items": 10, "has_scores": True,
+        "avg_score": 0.7, "median_score": 0.7, "max_score": 0.9, "min_score": 0.4,
+        "high": 2, "medium": 3, "low": 5,
+    }
+
+    def test_metrics_parsed_in_every_locale(self):
+        from oasis.helpers.dashboard.audit_metrics import (
+            audit_metrics_from_audit_payload,
+            audit_metrics_from_markdown_content,
+        )
+        from oasis.helpers.ui_i18n import SUPPORTED_UI_LANGUAGES
+
+        expected = audit_metrics_from_audit_payload({"audit_metrics": self.METRICS})
+        for code in SUPPORTED_UI_LANGUAGES:
+            lines = []
+            Report._extend_audit_metrics_summary(lines, self.METRICS, lang=code)
+            parsed = audit_metrics_from_markdown_content("\n".join(lines))
+            self.assertEqual(parsed, expected, code)
+
+    def test_vulnerability_statistics_column_header(self):
+        report = Report(input_path=".", output_format=["html"], language="en")
+        html = report._render_report_template(
+            "reports/audit_from_json.html.j2",
+            "en",
+            document={
+                "vulnerability_statistics": [{"name": "xss", "total": 1}],
+                "analyses": {},
+            },
+            preview={},
+        )
+        self.assertIn("<th>Vulnerability Type</th><th>Total</th>", html)
+
+    def test_header_and_title_follow_report_language(self):
+        report = Report(input_path=".", output_format=["md"], language="fr")
+        header = "".join(report.create_header("T", "m"))
+        self.assertIn("Date", header)
+        self.assertIn("Mod\u00e8le: m", header)
+
+
+if __name__ == "__main__":
+    unittest.main()

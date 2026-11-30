@@ -2,9 +2,9 @@
 
 ### ✨ Added
 
-- 🇵🇱 **Polish language support + UI i18n framework**: reports in Polish via `-l pl` (LLM responses, report intros, headings, table labels and generated Markdown/HTML), dashboard UI in Polish via `--ui-lang pl` (also `OASIS_UI_LANG=pl` or `?lang=pl`, persisted in a cookie/localStorage) with an EN/PL switcher in the header, Polish CLI help, and a Polish-speaking dashboard assistant. All interface strings now live in `oasis/locale/*.json` (one flat file per language, English fallback) — adding a language is copying `en.json` and translating values, see `oasis/locale/README.md`; the header language dropdown, `--ui-lang` choices and `/api/ui-strings` enumerate that folder automatically.
-
-- 🇫🇷 **French language support — en hommage à l'auteur / w hołdzie twórcy**: full French translation of the dashboard, reports, assistant panel and CLI help, contributed as a thank-you for this wonderful software. In French the product presents itself as **Outil d'Analyse et de Surveillance Intelligente de la Sécurité** (O.A.S.I.S.). In Polish the product presents itself as **Otwarty Automatyczny System Identyfikacji Słabości** (dashboard footer, login screen, report footers, CLI description).
+- 🌐 **UI i18n framework**: interface strings live in `oasis/locale/*.json` (one flat file per language, English fallback). The dashboard language is chosen with `?lang=`, the header selector, `--ui-lang` or `OASIS_UI_LANG`; CLI help follows `OASIS_UI_LANG`. Adding a language is copying `en.json` and translating the values, see `oasis/locale/README.md`.
+- 🇵🇱 **Polish language support**: reports with `-l pl` (LLM responses, headings, table labels, Markdown/HTML), dashboard, assistant panel and CLI help. In Polish the product presents itself as **Otwarty Automatyczny System Identyfikacji Słabości**.
+- 🇫🇷 **French language support — en hommage à l'auteur / w hołdzie twórcy**: dashboard, reports, assistant panel and CLI help. In French the product presents itself as **Outil d'Analyse et de Surveillance Intelligente de la Sécurité** (O.A.S.I.S.).
 
 ## 🚀 [0.7.0] - 2026-09-09
 

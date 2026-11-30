@@ -62,10 +62,6 @@ class TestOasisWebMode(unittest.TestCase):
         scanner._save_cache_on_exit.assert_called_once()
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestDashboardUiLanguage(unittest.TestCase):
     def test_dashboard_language_dropdown_lists_all_languages(self):
         client, _ = self._make_client()
@@ -86,14 +82,6 @@ class TestDashboardUiLanguage(unittest.TestCase):
         html = resp.get_data(as_text=True)
         self.assertIn("Tableau de bord", html)
         self.assertNotIn("Filter by model", html)
-
-    def test_ui_strings_endpoint_french(self):
-        client, _ = self._make_client()
-        resp = client.get("/api/ui-strings?lang=fr")
-        self.assertEqual(resp.status_code, 200)
-        payload = resp.get_json()
-        self.assertEqual(payload["lang"], "fr")
-        self.assertIn("fr", payload["languages"])
 
     @staticmethod
     def _no_auth(f):
@@ -154,18 +142,33 @@ class TestDashboardUiLanguage(unittest.TestCase):
         cookies = resp.headers.getlist("Set-Cookie")
         self.assertTrue(any("oasis_ui_lang=pl" in c for c in cookies))
 
-    def test_ui_strings_endpoint_polish(self):
-        client, _ = self._make_client()
-        resp = client.get("/api/ui-strings?lang=pl")
-        self.assertEqual(resp.status_code, 200)
-        payload = resp.get_json()
-        self.assertEqual(payload["lang"], "pl")
-        self.assertEqual(payload["strings"]["dashboard_header"], "Panel OASIS")
-        self.assertEqual(payload["assistant"]["send"], "Wyślij")
+    def test_env_language_reaches_dashboard(self):
+        with patch.dict("os.environ", {"OASIS_UI_LANG": "pl"}):
+            client, server = self._make_client()
+            self.assertEqual(server._resolve_request_ui_lang(), "pl")
+            self.assertIn("Filtruj wg modelu", client.get("/").get_data(as_text=True))
+
+    def test_server_ui_lang_overrides_env(self):
+        with patch.dict("os.environ", {"OASIS_UI_LANG": "pl"}):
+            _, server = self._make_client(ui_lang="fr")
+            self.assertEqual(server._resolve_request_ui_lang(), "fr")
+
+    def test_default_language_is_not_stored_in_cookie(self):
+        client, _ = self._make_client(ui_lang="pl")
+        self.assertEqual(client.get("/").headers.getlist("Set-Cookie"), [])
+
+    def test_login_page_selector_works_and_remembers_choice(self):
+        client, server = self._make_client()
+        with client.application.test_request_context("/login?lang=pl"):
+            response = server._render_login_template()
+        html = response.get_data(as_text=True)
+        self.assertIn('id="ui-lang-select"', html)
+        self.assertIn("js/ui-lang-switch.js", html)
+        self.assertTrue(
+            any("oasis_ui_lang=pl" in c for c in response.headers.getlist("Set-Cookie"))
+        )
 
     def test_resolve_request_ui_lang_precedence(self):
-        from flask import Flask
-
         client, server = self._make_client(ui_lang="en")
         app = client.application
         with app.test_request_context("/?lang=pl"):
@@ -176,3 +179,7 @@ class TestDashboardUiLanguage(unittest.TestCase):
             self.assertEqual(server._resolve_request_ui_lang(), "en")
         with app.test_request_context("/?lang=xx"):
             self.assertEqual(server._resolve_request_ui_lang(), "en")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -20,12 +20,14 @@ from oasis.helpers.progress import (
     scan_progress_status_meta,
     scan_progress_vulnerability_counts,
 )
-from oasis.tools import logger
 from oasis.helpers.ui_i18n import (
+    DEFAULT_UI_LANG,
+    SUPPORTED_UI_LANGUAGES,
     get_executive_summary_lead,
     get_explain_executive_summary,
     normalize_ui_lang,
 )
+from oasis.tools import logger
 
 
 class ExecutiveSimilarityFindingInput(TypedDict, total=False):
@@ -53,16 +55,24 @@ class ExecutiveGuidanceVariant(TypedDict):
     markdown: str
 
 
-EXECUTIVE_PL_GUIDANCE_ID = "default.pl.v1"
-EXECUTIVE_FR_GUIDANCE_ID = "default.fr.v1"
+def _localized_guidance_id(code: str) -> str:
+    return f"default.{code}.v1"
+
+
 def _executive_guidance_variants() -> Tuple[ExecutiveGuidanceVariant, ...]:
-    return (
-        {"id": "default.v1", "markdown": REPORT["EXPLAIN_EXECUTIVE_SUMMARY"].strip()},
-        {"id": EXECUTIVE_PL_GUIDANCE_ID,
-         "markdown": get_explain_executive_summary("pl").strip()},
-        {"id": EXECUTIVE_FR_GUIDANCE_ID,
-         "markdown": get_explain_executive_summary("fr").strip()},
+    """Built-in English guidance plus one variant per additional locale file."""
+    localized = tuple(
+        ExecutiveGuidanceVariant(
+            id=_localized_guidance_id(code),
+            markdown=get_explain_executive_summary(code).strip(),
+        )
+        for code in SUPPORTED_UI_LANGUAGES
+        if code != DEFAULT_UI_LANG
     )
+    default = ExecutiveGuidanceVariant(
+        id="default.v1", markdown=REPORT["EXPLAIN_EXECUTIVE_SUMMARY"].strip()
+    )
+    return (default, *localized)
 
 
 _EXECUTIVE_GUIDANCE_VARIANTS: Tuple[ExecutiveGuidanceVariant, ...] = _executive_guidance_variants()
@@ -131,12 +141,7 @@ def trusted_guidance_markdown_for_executive_html(payload: Dict[str, Any]) -> str
     raw = payload.get("guidance_markdown")
     if isinstance(raw, str) and raw.strip():
         normalized = raw.strip()
-        if normalized == EXECUTIVE_DEFAULT_GUIDANCE_MARKDOWN:
-            return normalized
-        if normalized in (
-            _EXECUTIVE_GUIDANCE_BY_ID.get(EXECUTIVE_PL_GUIDANCE_ID, ""),
-            _EXECUTIVE_GUIDANCE_BY_ID.get(EXECUTIVE_FR_GUIDANCE_ID, ""),
-        ):
+        if normalized in _EXECUTIVE_GUIDANCE_BY_ID.values():
             return normalized
         guidance_id = str(payload.get("guidance_id") or "").strip()
         trusted = _EXECUTIVE_GUIDANCE_BY_ID.get(guidance_id)
@@ -164,27 +169,17 @@ def trusted_guidance_markdown_for_executive_html(payload: Dict[str, Any]) -> str
     return _default_guidance_for_payload(payload)
 
 
-def _payload_ui_lang(payload: object) -> str:
-    if isinstance(payload, dict):
-        return normalize_ui_lang(payload.get("language"))
-    return "en"
+def _default_guidance_for_payload(payload: Dict[str, Any]) -> str:
+    return executive_guidance_for_lang(payload.get("language"))[1]
 
 
-def _default_guidance_for_payload(payload: object) -> str:
-    lang = _payload_ui_lang(payload)
-    if lang in ("pl", "fr"):
-        return get_explain_executive_summary(lang).strip()
-    return EXECUTIVE_DEFAULT_GUIDANCE_MARKDOWN
-
-
-def executive_guidance_for_lang(lang: object) -> tuple:
-    """Return (guidance_id, guidance_markdown) for a report UI language."""
+def executive_guidance_for_lang(lang: object) -> Tuple[str, str]:
+    """Return (guidance_id, guidance_markdown) for a report language."""
     code = normalize_ui_lang(lang)
-    if code == "pl":
-        return EXECUTIVE_PL_GUIDANCE_ID, get_explain_executive_summary("pl").strip()
-    if code == "fr":
-        return EXECUTIVE_FR_GUIDANCE_ID, get_explain_executive_summary("fr").strip()
-    return EXECUTIVE_DEFAULT_GUIDANCE_ID, EXECUTIVE_DEFAULT_GUIDANCE_MARKDOWN
+    guidance_id = (
+        EXECUTIVE_DEFAULT_GUIDANCE_ID if code == DEFAULT_UI_LANG else _localized_guidance_id(code)
+    )
+    return guidance_id, _EXECUTIVE_GUIDANCE_BY_ID[guidance_id]
 
 
 def executive_tier_definitions_payload() -> List[Dict[str, str]]:

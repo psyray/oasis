@@ -802,10 +802,6 @@ class TestOasisInitFlow(unittest.TestCase):
         execute_mock.assert_called_once()
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestUiLanguageCli(unittest.TestCase):
     def _parser(self):
         return OasisScanner().setup_argument_parser()
@@ -837,10 +833,22 @@ class TestUiLanguageCli(unittest.TestCase):
 
         self.assertIn("pl", LANGUAGES)
         help_pl = OasisScanner._language_help_text("pl")
-        self.assertIn("Jezyk raportow", help_pl)
+        self.assertIn("Język raportów", help_pl)
         self.assertIn("(pl)", help_pl)
         help_en = OasisScanner._language_help_text("en")
         self.assertIn("Language for reports", help_en)
+
+    def test_help_renders_in_every_language(self):
+        import os
+        from unittest.mock import patch as mock_patch
+
+        from oasis.helpers.ui_i18n import SUPPORTED_UI_LANGUAGES
+
+        for code in SUPPORTED_UI_LANGUAGES:
+            with mock_patch.dict(os.environ, {"OASIS_UI_LANG": code}):
+                help_output = OasisScanner().setup_argument_parser().format_help()
+            self.assertIn("sqli", help_output, code)
+            self.assertNotIn("{default}", help_output, code)
 
     def test_polish_env_translates_parser_description(self):
         import os
@@ -853,3 +861,7 @@ class TestUiLanguageCli(unittest.TestCase):
             os.environ.pop("OASIS_UI_LANG", None)
             parser_en = OasisScanner().setup_argument_parser()
         self.assertIn("Security Intelligence Scanner", parser_en.description)
+
+
+if __name__ == "__main__":
+    unittest.main()

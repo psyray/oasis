@@ -290,22 +290,29 @@ class OasisScanner:
                     return lines
                 return super()._split_lines(text, width)
 
-        _cli_lang = resolve_ui_lang(os.environ.get("OASIS_UI_LANG"))
-        _H = lambda key, **kw: cli_help(key, _cli_lang, **kw)
-        _G = lambda slug: cli_group(slug, _cli_lang)
+        # The parser exists before arguments are read, so help follows OASIS_UI_LANG only.
+        cli_lang = resolve_ui_lang()
+
+        def help_text(key: str, **values: object) -> str:
+            # argparse %-formats help strings.
+            return cli_help(key, cli_lang, **values).replace("%", "%%")
+
+        def group_title(slug: str) -> str:
+            return cli_group(slug, cli_lang)
+
         parser = argparse.ArgumentParser(
-            description='🏝️  ' + ui_t('cli_description', _cli_lang),
+            description='🏝️  ' + ui_t('cli_description', cli_lang),
             formatter_class=CustomFormatter
         )
         
         # Input/Output Options
-        io_group = parser.add_argument_group(_G('input_output_options'))
+        io_group = parser.add_argument_group(group_title('input_output_options'))
         io_group.add_argument(
             '-i',
             '--input',
             dest='input_path',
             type=str,
-            help=_H('input'),
+            help=help_text('input'),
         )
         io_group.add_argument(
             '-pn',
@@ -313,7 +320,7 @@ class OasisScanner:
             dest='project_name',
             type=OasisScanner._project_name_cli_type,
             default=None,
-            help=_H('project_name'),
+            help=help_text('project_name'),
         )
         io_group.add_argument(
             '--diff-against',
@@ -321,35 +328,33 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='PATH',
-            help=_H('diff_against'),
+            help=help_text('diff_against'),
         )
         io_group.add_argument(
             '-of',
             '--output-format',
             type=OasisScanner._output_format_cli_type,
             default=DEFAULT_ARGS['OUTPUT_FORMAT'],
-            help=_H('output_format', formats=', '.join(REPORT['OUTPUT_FORMATS']), default=DEFAULT_ARGS['OUTPUT_FORMAT']),
+            help=help_text('output_format', formats=', '.join(REPORT['OUTPUT_FORMATS']), default=DEFAULT_ARGS['OUTPUT_FORMAT']),
         )
         io_group.add_argument('-x', '--extensions', type=str,
-                            help=_H('extensions'))
+                            help=help_text('extensions'))
         io_group.add_argument(
             '-l', '--language',
             dest='language',
             type=str,
             default='en',
-            help=self._language_help_text(_cli_lang),
+            help=self._language_help_text(cli_lang),
         )
         
         # Analysis Configuration
-        analysis_group = parser.add_argument_group(_G('analysis_configuration'))
+        analysis_group = parser.add_argument_group(group_title('analysis_configuration'))
         analysis_group.add_argument(
             '-eat',
             '--embeddings-analyze-type',
             choices=['file', 'function'],
             default=DEFAULT_ARGS['EMBEDDING_ANALYSIS_TYPE'],
-            help=(
-                _H('embeddings_analyze_type', default=DEFAULT_ARGS['EMBEDDING_ANALYSIS_TYPE'])
-            ),
+            help=help_text('embeddings_analyze_type', default=DEFAULT_ARGS['EMBEDDING_ANALYSIS_TYPE']),
         )
         analysis_group.add_argument(
             '--langgraph-max-expand',
@@ -357,22 +362,20 @@ class OasisScanner:
             type=int,
             default=2,
             metavar='N',
-            help=_H('langgraph_max_expand'),
+            help=help_text('langgraph_max_expand'),
         )
         analysis_group.add_argument(
             '--validate-findings',
             dest='validate_findings',
             action='store_true',
             default=True,
-            help=(
-                _H('validate_findings')
-            ),
+            help=help_text('validate_findings'),
         )
         analysis_group.add_argument(
             '--no-validate-findings',
             dest='validate_findings',
             action='store_false',
-            help=_H('no_validate_findings'),
+            help=help_text('no_validate_findings'),
         )
         analysis_group.add_argument(
             '--validate-findings-budget',
@@ -380,31 +383,27 @@ class OasisScanner:
             type=float,
             default=120.0,
             metavar='SEC',
-            help=_H('validate_findings_budget'),
+            help=help_text('validate_findings_budget'),
         )
         analysis_group.add_argument(
             '--validate-findings-narrative',
             dest='validate_findings_narrative',
             action='store_true',
             default=False,
-            help=(
-                _H('validate_findings_narrative')
-            ),
+            help=help_text('validate_findings_narrative'),
         )
         analysis_group.add_argument(
             '--inline-ignore',
             dest='inline_ignore',
             action='store_true',
             default=True,
-            help=(
-                _H('inline_ignore')
-            ),
+            help=help_text('inline_ignore'),
         )
         analysis_group.add_argument(
             '--no-inline-ignore',
             dest='inline_ignore',
             action='store_false',
-            help=_H('no_inline_ignore'),
+            help=help_text('no_inline_ignore'),
         )
         analysis_group.add_argument(
             '--inline-ignore-tokens',
@@ -412,39 +411,33 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='CSV',
-            help=(
-                _H('inline_ignore_tokens', tokens=','.join(DEFAULT_INLINE_IGNORE_TOKENS))
-            ),
+            help=help_text('inline_ignore_tokens', tokens=','.join(DEFAULT_INLINE_IGNORE_TOKENS)),
         )
         analysis_group.add_argument(
             '--poc-hints',
             dest='poc_hints',
             action='store_true',
-            help=(
-                _H('poc_hints')
-            ),
+            help=help_text('poc_hints'),
         )
         analysis_group.add_argument(
             '--poc-assist',
             dest='poc_assist',
             action='store_true',
-            help=(
-                _H('poc_assist')
-            ),
+            help=help_text('poc_assist'),
         )
         analysis_group.add_argument(
             '--custom-instructions',
             dest='custom_instructions',
             default=None,
             metavar='TEXT',
-            help=_H('custom_instructions'),
+            help=help_text('custom_instructions'),
         )
         analysis_group.add_argument(
             '--custom-instructions-file',
             dest='custom_instructions_file',
             default=None,
             metavar='PATH',
-            help=_H('custom_instructions_file'),
+            help=help_text('custom_instructions_file'),
         )
         analysis_group.add_argument(
             '--suppressions-file',
@@ -452,13 +445,13 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='PATH',
-            help=_H('suppressions_file'),
+            help=help_text('suppressions_file'),
         )
         analysis_group.add_argument(
             '--write-suppression-candidates',
             dest='write_suppression_candidates',
             action='store_true',
-            help=_H('write_suppression_candidates'),
+            help=help_text('write_suppression_candidates'),
         )
         analysis_group.add_argument(
             '--fail-on',
@@ -466,45 +459,41 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='SEVERITY',
-            help=_H('fail_on'),
+            help=help_text('fail_on'),
         )
         analysis_group.add_argument('-t', '--threshold', type=float, default=DEFAULT_ARGS['THRESHOLD'], 
-                                    help=_H('threshold', default=DEFAULT_ARGS['THRESHOLD']))
+                                    help=help_text('threshold', default=DEFAULT_ARGS['THRESHOLD']))
         analysis_group.add_argument('-v', '--vulns', type=str, default=DEFAULT_ARGS['VULNS'], 
-                                    help=self.get_vulnerability_help(_cli_lang))
+                                    help=self.get_vulnerability_help(cli_lang))
         analysis_group.add_argument('-ch', '--chunk-size', type=int,
-                                    help=_H('chunk_size', default=DEFAULT_ARGS['CHUNK_SIZE']))
+                                    help=help_text('chunk_size', default=DEFAULT_ARGS['CHUNK_SIZE']))
         
         # Model Selection
-        model_group = parser.add_argument_group(_G('model_selection'))
+        model_group = parser.add_argument_group(group_title('model_selection'))
         model_group.add_argument('-m', '--models', type=str,
-                                help=_H('models'))
+                                help=help_text('models'))
         model_group.add_argument('-sm', '--scan-model', dest='scan_model', type=str,
-                                help=_H('scan_model'))
+                                help=help_text('scan_model'))
         model_group.add_argument('-mt', '--model-thinking', dest='model_thinking', type=self._parse_yes_no_flag, default=False, metavar='yes|no',
-                                help=_H('model_thinking'))
+                                help=help_text('model_thinking'))
         model_group.add_argument('-smt', '--small-model-thinking', dest='small_model_thinking', type=self._parse_yes_no_flag, default=False, metavar='yes|no',
-                                help=_H('small_model_thinking'))
+                                help=help_text('small_model_thinking'))
         model_group.add_argument(
             '-em',
             '--embed-model',
             type=OasisScanner._embed_model_cli_type,
             default=[DEFAULT_ARGS['EMBED_MODEL']],
-            help=(
-                _H('embed_model', default=DEFAULT_ARGS['EMBED_MODEL'])
-            ),
+            help=help_text('embed_model', default=DEFAULT_ARGS['EMBED_MODEL']),
         )
         model_group.add_argument('-lm', '--list-models', action='store_true',
-                                help=_H('list_models'))
+                                help=help_text('list_models'))
         model_group.add_argument(
             '--provider',
             dest='provider',
             choices=LLM_PROVIDER_CHOICES,
             default=None,
             metavar='{ollama,openai}',
-            help=(
-                _H('provider')
-            ),
+            help=help_text('provider'),
         )
         model_group.add_argument(
             '--api-base',
@@ -512,9 +501,7 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='URL',
-            help=(
-                _H('api_base')
-            ),
+            help=help_text('api_base'),
         )
         model_group.add_argument(
             '--api-key',
@@ -522,7 +509,7 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='KEY',
-            help=_H('api_key'),
+            help=help_text('api_key'),
         )
         model_group.add_argument(
             '--embed-provider',
@@ -530,9 +517,7 @@ class OasisScanner:
             choices=LLM_PROVIDER_CHOICES,
             default=None,
             metavar='{ollama,openai}',
-            help=(
-                _H('embed_provider')
-            ),
+            help=help_text('embed_provider'),
         )
         model_group.add_argument(
             '--embed-api-base',
@@ -540,9 +525,7 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='URL',
-            help=(
-                _H('embed_api_base')
-            ),
+            help=help_text('embed_api_base'),
         )
         model_group.add_argument(
             '--embed-api-key',
@@ -550,9 +533,7 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='KEY',
-            help=(
-                _H('embed_api_key')
-            ),
+            help=help_text('embed_api_key'),
         )
         model_group.add_argument(
             '-rm',
@@ -561,38 +542,37 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='MODEL',
-            help=(
-                _H('report_model')
-            ),
+            help=help_text('report_model'),
         )
         
         # Cache Management
-        cache_group = parser.add_argument_group(_G('cache_management'))
+        cache_group = parser.add_argument_group(group_title('cache_management'))
         cache_group.add_argument('-cce', '--clear-cache-embeddings', action='store_true',
-                                help=_H('clear_cache_embeddings'))
+                                help=help_text('clear_cache_embeddings'))
         cache_group.add_argument('-ccs', '--clear-cache-scan', action='store_true',
-                                help=_H('clear_cache_scan'))
+                                help=help_text('clear_cache_scan'))
         cache_group.add_argument('-cd', '--cache-days', type=int, default=DEFAULT_ARGS['CACHE_DAYS'], 
-                                help=_H('cache_days', default=DEFAULT_ARGS['CACHE_DAYS']))
+                                help=help_text('cache_days', default=DEFAULT_ARGS['CACHE_DAYS']))
         
         # Web Interface
-        web_group = parser.add_argument_group(_G('web_interface'))
+        web_group = parser.add_argument_group(group_title('web_interface'))
         web_group.add_argument('-w', '--web', action='store_true',
-                            help=_H('web'))
+                            help=help_text('web'))
         web_group.add_argument('-we', '--web-expose', dest='web_expose', type=str, default='local',
-                            help=_H('web_expose'))
+                            help=help_text('web_expose'))
         web_group.add_argument('-wpw', '--web-password', dest='web_password', type=str,
-                            help=_H('web_password'))
+                            help=help_text('web_password'))
         web_group.add_argument('-wp', '--web-port', dest='web_port', type=int, default=5000,
-                            help=_H('web_port'))
+                            help=help_text('web_port'))
         web_group.add_argument(
             '--ui-lang', '--ui-language', dest='ui_lang', type=str, default=None,
             choices=sorted(SUPPORTED_UI_LANGUAGES),
             metavar='{' + ','.join(sorted(SUPPORTED_UI_LANGUAGES)) + '}',
-            help=(
-                _H('ui_language', supported=', '.join(
-                f"{opt['name']} ({opt['code']})" for opt in language_options()
-            ))
+            help=help_text(
+                'ui_language',
+                supported=', '.join(
+                    f"{opt['name']} ({opt['code']})" for opt in language_options()
+                ),
             ),
         )
         web_group.add_argument(
@@ -600,9 +580,7 @@ class OasisScanner:
             dest='web_ollama_url',
             default=None,
             metavar='URL',
-            help=(
-                _H('web_ollama_url')
-            ),
+            help=help_text('web_ollama_url'),
         )
         web_group.add_argument(
             '--web-provider',
@@ -610,7 +588,7 @@ class OasisScanner:
             choices=LLM_PROVIDER_CHOICES,
             default=None,
             metavar='{ollama,openai}',
-            help=_H('web_provider'),
+            help=help_text('web_provider'),
         )
         web_group.add_argument(
             '--web-api-base',
@@ -618,7 +596,7 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='URL',
-            help=_H('web_api_base'),
+            help=help_text('web_api_base'),
         )
         web_group.add_argument(
             '--web-api-key',
@@ -626,7 +604,7 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='KEY',
-            help=_H('web_api_key'),
+            help=help_text('web_api_key'),
         )
         web_group.add_argument(
             '--web-embed-provider',
@@ -634,7 +612,7 @@ class OasisScanner:
             choices=LLM_PROVIDER_CHOICES,
             default=None,
             metavar='{ollama,openai}',
-            help=_H('web_embed_provider'),
+            help=help_text('web_embed_provider'),
         )
         web_group.add_argument(
             '--web-embed-api-base',
@@ -642,7 +620,7 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='URL',
-            help=_H('web_embed_api_base'),
+            help=help_text('web_embed_api_base'),
         )
         web_group.add_argument(
             '--web-embed-api-key',
@@ -650,57 +628,57 @@ class OasisScanner:
             type=str,
             default=None,
             metavar='KEY',
-            help=_H('web_embed_api_key'),
+            help=help_text('web_embed_api_key'),
         )
         web_group.add_argument(
             '--web-embed-model',
             dest='web_embed_model',
             default=None,
             metavar='MODEL',
-            help=_H('web_embed_model'),
+            help=help_text('web_embed_model'),
         )
         _rag = parser.add_mutually_exclusive_group()
         _rag.add_argument(
             '--web-assistant-rag',
             dest='web_assistant_rag',
             action='store_true',
-            help=_H('web_assistant_rag'),
+            help=help_text('web_assistant_rag'),
         )
         _rag.add_argument(
             '--no-web-assistant-rag',
             dest='web_assistant_rag',
             action='store_false',
-            help=_H('no_web_assistant_rag'),
+            help=help_text('no_web_assistant_rag'),
         )
         parser.set_defaults(web_assistant_rag=True)
         
         # Logging and Debug
-        logging_group = parser.add_argument_group(_G('logging_and_debug'))
+        logging_group = parser.add_argument_group(group_title('logging_and_debug'))
         logging_group.add_argument('-d', '--debug', action='store_true',
-                                help=_H('debug'))
+                                help=help_text('debug'))
         logging_group.add_argument('-s', '--silent', action='store_true',
-                                help=_H('silent'))
+                                help=help_text('silent'))
         
         # Special Modes
-        special_group = parser.add_argument_group(_G('special_modes'))
+        special_group = parser.add_argument_group(group_title('special_modes'))
         special_group.add_argument('-a', '--audit', action='store_true',
-                                help=_H('audit'))
+                                help=help_text('audit'))
         special_group.add_argument('-ol', '--ollama-url', dest='ollama_url', type=str, 
-                                help=_H('ollama_url'))
+                                help=help_text('ollama_url'))
         special_group.add_argument('-V', '--version', action='store_true',
-                                help=_H('version'))
+                                help=help_text('version'))
         update_group = special_group.add_mutually_exclusive_group()
         update_group.add_argument(
             '--check-update',
             dest='check_update',
             action='store_true',
-            help=_H('check_update'),
+            help=help_text('check_update'),
         )
         update_group.add_argument(
             '--self-update',
             dest='self_update',
             action='store_true',
-            help=_H('self_update'),
+            help=help_text('self_update'),
         )
 
         return parser
@@ -737,7 +715,7 @@ class OasisScanner:
             Help text for vulnerability arguments
         """
         vuln_map = get_vulnerability_mapping()
-        tags = chr(10).join(
+        tags = "\n".join(
             f"  {tag:<8} - {vuln['name']}" for tag, vuln in vuln_map.items()
         )
         return cli_help("vulns", lang, tags=tags)

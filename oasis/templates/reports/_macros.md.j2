@@ -55,7 +55,7 @@ _{{ t('source_lines') }} {{ chunk.start_line }}-{{ chunk.end_line }} (1-based, i
 {%- endmacro %}
 
 {% macro render_chunk_notes(chunk, file_index, chunk_index) -%}
-#### {{ t('chunk_notes').replace('{a}', file_index|string).replace('{b}', chunk_index|string) }}
+#### {{ tf('chunk_notes', a=file_index, b=chunk_index) }}
 
 {{ chunk.notes }}
 {%- endmacro %}

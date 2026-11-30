@@ -76,6 +76,9 @@ def _jinja_t_keys(text):
         if idx < 0:
             break
         prev = text[idx - 1] if idx > 0 else " "
+        if prev == "t" and (idx < 2 or not (text[idx - 2].isalnum() or text[idx - 2] in "._")):
+            # ``tf('key', ...)`` is found at its ``f``; see the needle below.
+            prev = " "
         if prev.isalnum() or prev in "._":
             idx += 3
             continue
@@ -84,6 +87,10 @@ def _jinja_t_keys(text):
             keys.add(key)
         idx += 3
     return keys
+
+
+def _jinja_tf_keys(text):
+    return set(re.findall(r"(?<![\w.])tf\('(\w+)'", text))
 
 
 def _dq_keys(text, prefix):
@@ -112,7 +119,7 @@ class TestUiKeyCoverage(unittest.TestCase):
                 text = path.read_text(encoding="utf-8")
             except (OSError, UnicodeError):
                 continue
-            keys |= _jinja_t_keys(text)
+            keys |= _jinja_t_keys(text) | _jinja_tf_keys(text)
         return keys
 
     def test_template_keys_covered_in_all_languages(self):
@@ -130,6 +137,7 @@ class TestUiKeyCoverage(unittest.TestCase):
             text = (repo / rel).read_text(encoding="utf-8")
             code_keys |= _dq_keys(text, "_report_t(")
             code_keys |= _dq_keys(text, "_cons_t(")
+            code_keys |= _dq_keys(text, "t_fmt(")
         code_keys |= _dq_keys((repo / "schemas" / "analysis.py").read_text(encoding="utf-8"), "_t(")
         js_keys = set()
         for path in STATIC_JS_ROOT.rglob("*.js"):
@@ -157,18 +165,83 @@ class TestUiKeyCoverage(unittest.TestCase):
                 tables[code] = json.load(fh)
         en_keys = set(tables["en"])
         for code, table in tables.items():
-            self.assertEqual(sorted(set(table) - en_keys), [])
-            self.assertEqual(sorted(en_keys - set(table)), [])
+            self.assertEqual(sorted(set(table) - en_keys), [], code)
+            self.assertEqual(sorted(en_keys - set(table)), [], code)
             for key, value in table.items():
-                self.assertIsInstance(value, str)
-                self.assertTrue(value.strip() != "")
+                self.assertIsInstance(value, str, (code, key))
+                self.assertTrue(value.strip() != "", (code, key))
 
     def test_report_language_supports_polish(self):
-        try:
-            from oasis.config import LANGUAGES
-        except Exception as exc:
-            self.skipTest("oasis.config unavailable")
+        from oasis.config import LANGUAGES
+
         self.assertIn("pl", LANGUAGES)
+
+
+def _read_locale(code):
+    with open(LOCALE_ROOT / f"{code}.json", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+class TestLocaleParity(unittest.TestCase):
+    def test_placeholder_names_match_english(self):
+        def names(value):
+            return sorted(re.findall(r"\{([A-Za-z_]\w*)\}", value))
+
+        english = _read_locale("en")
+        for code in _locale_codes():
+            table = _read_locale(code)
+            mismatches = {
+                key: (names(value), names(table.get(key, "")))
+                for key, value in english.items()
+                if names(value) != names(table.get(key, ""))
+            }
+            self.assertEqual(mismatches, {}, code)
+
+    def test_no_metadata_in_ui_strings(self):
+        for code in _locale_codes():
+            leaked = [k for k in I.get_ui_strings(code) if k.startswith("_meta")]
+            self.assertEqual(leaked, [], code)
+
+    def test_ui_strings_are_not_shared_between_callers(self):
+        I.get_ui_strings("en")["asst_send"] = "changed"
+        self.assertEqual(I.get_ui_strings("en")["asst_send"], "Send")
+
+    def test_dashboard_payload_skips_server_only_keys(self):
+        payload = I.get_dashboard_ui_strings("pl")
+        self.assertIn("severity_high", payload)
+        self.assertFalse([k for k in payload if k.startswith(("cli_", "explain_", "asst_"))])
+
+    def test_assistant_keys_match_javascript_defaults(self):
+        source = (STATIC_JS_ROOT / "dashboard" / "assistant-constants.js").read_text(
+            encoding="utf-8"
+        )
+        block = source.split("DashboardApp.ASSISTANT_UI = {", 1)[1].split("\n};", 1)[0]
+        defaults = dict(
+            re.findall(r"^    ([A-Za-z]+):\s*'((?:[^'\\\n]|\\.)*)',", block, re.M)
+        )
+        self.assertTrue(len(defaults) > 50)
+        self.assertEqual(I.get_assistant_ui_strings("en"), defaults)
+        for code in _locale_codes():
+            self.assertEqual(set(I.get_assistant_ui_strings(code)), set(defaults), code)
+
+    def test_polish_keeps_diacritics(self):
+        text = " ".join(_read_locale("pl").values())
+        ascii_forms = re.findall(
+            r"\b(?:domyslnie|jezyk\w*|haslo|wylacz\w*|wlacz\w*|sciez\w*|podatnosc\w*|raportow)\b",
+            text,
+            re.IGNORECASE,
+        )
+        self.assertEqual(ascii_forms, [])
+
+    def test_similarity_thresholds_match_english(self):
+        def thresholds(value):
+            return sorted(set(v.replace(",", ".") for v in re.findall(r"\b0[.,]\d+", value)))
+
+        english = _read_locale("en")
+        for code in _locale_codes():
+            table = _read_locale(code)
+            for key in ("explain_analysis", "explain_executive_summary"):
+                self.assertEqual(thresholds(table[key]), thresholds(english[key]), (code, key))
 
 
 if __name__ == "__main__":

@@ -419,7 +419,7 @@ DashboardApp._initStatsSeverityChart = function () {
             labels: [DashboardApp.t('severity_critical', 'Critical'), DashboardApp.t('severity_high', 'High'), DashboardApp.t('severity_medium', 'Medium'), DashboardApp.t('severity_low', 'Low')],
             datasets: [
                 {
-                    label: 'Findings',
+                    label: DashboardApp.t('stats_findings', 'Findings'),
                     data: [critical, high, medium, low],
                     backgroundColor: ['#7b1fa2', '#c62828', '#ef6c00', '#2e7d32'],
                     borderWidth: 0,

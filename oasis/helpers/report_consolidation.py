@@ -30,9 +30,9 @@ from ..schemas.consolidated_report import (
     ConsolidatedReportDocument,
 )
 from ..tools import generate_timestamp
-from .ui_i18n import normalize_ui_lang, t as _cons_t
 from .misc import load_json_document
 from .report_diff import iter_findings_from_document, iter_json_document_paths
+from .ui_i18n import normalize_ui_lang, primary_language_subtag, t as _cons_t
 
 logger = logging.getLogger(__name__)
 
@@ -255,16 +255,25 @@ def _consolidated_markdown_lines(doc: ConsolidatedReportDocument) -> List[str]:
         if doc.narrative.overview:
             lines.extend(["### " + _cons_t("cons_overview", lang, "Overview"), "", doc.narrative.overview, ""])
         if doc.narrative.priorities_markdown:
-            lines.extend(["### " + _cons_t("cons_priorities", lang, "Priorities"), "", doc.narrative.priorities_markdown, ""])
+            heading = _cons_t("cons_priorities", lang, "Priorities")
+            lines.extend([f"### {heading}", "", doc.narrative.priorities_markdown, ""])
         if doc.narrative.guidance_markdown:
-            lines.extend(["### " + _cons_t("cons_remediation_guidance", lang, "Remediation guidance"), "", doc.narrative.guidance_markdown, ""])
+            heading = _cons_t("cons_remediation_guidance", lang, "Remediation guidance")
+            lines.extend([f"### {heading}", "", doc.narrative.guidance_markdown, ""])
     else:
         lines.extend(["_(" + _cons_t("cons_narrative_na", lang, "unavailable — the deterministic grouping below stands on its own") + ")_", ""])
 
     def _group_table(rows: List[ConsolidatedFindingGroup]) -> List[str]:
         if not rows:
             return ["_(" + _cons_t("cons_none", lang, "(none)") + ")_", ""]
-        table = ["| " + _cons_t("cons_tbl_severity", lang, "Severity") + " | " + _cons_t("cons_tbl_vuln", lang, "Vulnerability") + " | " + _cons_t("tbl_file", lang, "File") + " | " + _cons_t("cons_tbl_title", lang, "Title") + " | " + _cons_t("cons_tbl_models", lang, "Models") + " |", "|---|---|---|---|---|"]
+        headers = (
+            _cons_t("cons_tbl_severity", lang, "Severity"),
+            _cons_t("cons_tbl_vuln", lang, "Vulnerability"),
+            _cons_t("tbl_file", lang, "File"),
+            _cons_t("cons_tbl_title", lang, "Title"),
+            _cons_t("cons_tbl_models", lang, "Models"),
+        )
+        table = ["| " + " | ".join(headers) + " |", "|---|---|---|---|---|"]
         for group in rows:
             severity = max(
                 (group.severity_by_model.get(model, "") for model in group.confirming_models),
@@ -338,10 +347,10 @@ def write_consolidated_report(
         )
 
     project, analysis_root = _first_source_document_meta(run_dir)
-    lang = normalize_ui_lang(language)
+    content_lang = primary_language_subtag(language) or "en"
     doc = ConsolidatedReportDocument(
-        title=_cons_t("cons_title", lang, "Consolidated multi-model report"),
-        language=lang,
+        title=_cons_t("cons_title", content_lang, "Consolidated multi-model report"),
+        language=content_lang,
         generated_at=generate_timestamp(),
         source_models=model_names,
         project=project,
