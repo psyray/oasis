@@ -15,7 +15,7 @@ import threading
 from threading import Thread
 from typing import Any, Dict, List, Optional, Tuple, Union
 
-from flask import Flask, render_template, request, jsonify, send_from_directory, session, redirect, url_for
+from flask import Flask, render_template, request, jsonify, send_from_directory, session, redirect, url_for, make_response, has_request_context
 from functools import wraps
 try:
     from flask_socketio import SocketIO, emit
@@ -51,6 +51,16 @@ except ModuleNotFoundError:  # pragma: no cover - fallback for minimal test envs
 
 
 from .config import DEFAULT_ARGS, REPORT, VULNERABILITY_MAPPING, MODEL_EMOJIS, VULN_EMOJIS, LANGUAGES
+from .helpers.ui_i18n import (
+    UI_LANG_COOKIE_NAME,
+    UI_LANG_QUERY_PARAMS,
+    get_assistant_ui_strings,
+    get_dashboard_ui_strings,
+    language_options,
+    resolve_ui_lang,
+    supported_ui_lang,
+    t as ui_t,
+)
 from .config import OLLAMA_URL
 from .export.filenames import (
     AUDIT_REPORT_ARTIFACT_STEM,
@@ -310,6 +320,7 @@ class WebServer:
         web_embed_api_base=None,
         web_embed_api_key=None,
         web_assistant_rag=True,
+        ui_lang=None,
         default_ollama_url=None,
         default_provider=None,
         default_api_base=None,
@@ -338,6 +349,8 @@ class WebServer:
         self.web_embed_api_base = web_embed_api_base
         self.web_embed_api_key = web_embed_api_key
         self.web_assistant_rag = bool(web_assistant_rag)
+        # Raw value: ``None`` lets OASIS_UI_LANG apply at resolution time.
+        self.ui_lang = ui_lang
         self._default_ollama_url = default_ollama_url or OLLAMA_URL
         self._default_provider = default_provider
         self._default_api_base = default_api_base
@@ -439,7 +452,7 @@ class WebServer:
         # Add context processor to inject version into all templates
         @app.context_processor
         def inject_version():
-            return {'version': __version__}
+            return {'version': __version__, **self._ui_template_context()}
         
         # Setup password protection if enabled
         if self.web_password is None:
@@ -465,7 +478,7 @@ class WebServer:
                     session['logged_in'] = True
                     return redirect(request.args.get('next') or url_for('dashboard'))
                 else:
-                    error = 'Incorrect password.'
+                    error = ui_t('login_error', self._resolve_request_ui_lang(), 'Incorrect password.')
             return self._render_login_template(error)
         
         # Process and collect all report data
@@ -909,9 +922,46 @@ class WebServer:
         alphabet = string.ascii_letters + string.digits + "!@#$%^&*"
         return ''.join(secrets.choice(alphabet) for _ in range(length))
         
+    @staticmethod
+    def _requested_ui_lang() -> Optional[str]:
+        """Supported language named by the ``?lang=`` query parameter, if any."""
+        if not has_request_context():
+            return None
+        raw = next((request.args[k] for k in UI_LANG_QUERY_PARAMS if request.args.get(k)), None)
+        return supported_ui_lang(raw)
+
+    def _resolve_request_ui_lang(self) -> str:
+        """Resolve UI language: ?lang= > cookie > --ui-lang > OASIS_UI_LANG > en."""
+        cookie_lang = (
+            supported_ui_lang(request.cookies.get(UI_LANG_COOKIE_NAME))
+            if has_request_context()
+            else None
+        )
+        return self._requested_ui_lang() or cookie_lang or resolve_ui_lang(self.ui_lang)
+
+    def _ui_template_context(self) -> Dict[str, Any]:
+        """Translation variables shared by every dashboard page template."""
+        lang = self._resolve_request_ui_lang()
+        return {
+            'ui_lang': lang,
+            'ui_language_options': language_options(),
+            't': lambda key, fallback="": ui_t(key, lang, fallback),
+        }
+
+    def _with_ui_lang_cookie(self, body: str):
+        """Wrap a page body, remembering a language the visitor explicitly picked.
+
+        Server defaults are never stored, so a later ``--ui-lang`` still applies.
+        """
+        response = make_response(body)
+        if lang := self._requested_ui_lang():
+            response.set_cookie(UI_LANG_COOKIE_NAME, lang, max_age=31536000, samesite="Lax")
+        return response
+
     def _render_login_template(self, error=None):
         """Render the login template"""
-        return render_template('login.html', error=error)
+        page = render_template('login.html', error=error, **self._ui_template_context())
+        return self._with_ui_lang_cookie(page)
 
     def _report_preview_error_response(self, logger_message: str):
         logger.exception(logger_message)
@@ -1767,8 +1817,9 @@ class WebServer:
         @login_required
         def dashboard():
             """Main dashboard page"""
-
-            return render_template(
+            ui_context = self._ui_template_context()
+            ui_lang = ui_context['ui_lang']
+            page = render_template(
                 'dashboard.html',
                 model_emojis=MODEL_EMOJIS,
                 vuln_emojis=VULN_EMOJIS,
@@ -1781,7 +1832,11 @@ class WebServer:
                 dashboard_format_display_order=dashboard_format_display_order(),
                 dashboard_assistant_enabled=True,
                 dashboard_assistant_rag_default=bool(getattr(self, "web_assistant_rag", True)),
+                ui_strings=get_dashboard_ui_strings(ui_lang),
+                ui_assistant_strings=get_assistant_ui_strings(ui_lang),
+                **ui_context,
             )
+            return self._with_ui_lang_cookie(page)
 
         @app.route('/api/reports')
         @login_required
@@ -1907,7 +1962,9 @@ class WebServer:
                 html_content = self.report.read_and_convert_markdown(resolved_path)
                 html_content = rewrite_report_preview_anchor_hrefs(html_content, resolved_path, security_root)
                 if resolved_path.stem.lower() == "_executive_summary" and resolved_path.suffix.lower() == ".md":
-                    html_content = augment_executive_markdown_preview_html(html_content)
+                    html_content = augment_executive_markdown_preview_html(
+                        html_content, self._resolve_request_ui_lang()
+                    )
                 return jsonify({'content': html_content})
             except Exception:
                 return self._report_preview_error_response("Error while generating markdown report preview")

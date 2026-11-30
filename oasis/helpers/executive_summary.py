@@ -20,6 +20,13 @@ from oasis.helpers.progress import (
     scan_progress_status_meta,
     scan_progress_vulnerability_counts,
 )
+from oasis.helpers.ui_i18n import (
+    DEFAULT_UI_LANG,
+    SUPPORTED_UI_LANGUAGES,
+    get_executive_summary_lead,
+    get_explain_executive_summary,
+    normalize_ui_lang,
+)
 from oasis.tools import logger
 
 
@@ -48,9 +55,27 @@ class ExecutiveGuidanceVariant(TypedDict):
     markdown: str
 
 
-_EXECUTIVE_GUIDANCE_VARIANTS: Tuple[ExecutiveGuidanceVariant, ...] = (
-    {"id": "default.v1", "markdown": REPORT["EXPLAIN_EXECUTIVE_SUMMARY"].strip()},
-)
+def _localized_guidance_id(code: str) -> str:
+    return f"default.{code}.v1"
+
+
+def _executive_guidance_variants() -> Tuple[ExecutiveGuidanceVariant, ...]:
+    """Built-in English guidance plus one variant per additional locale file."""
+    localized = tuple(
+        ExecutiveGuidanceVariant(
+            id=_localized_guidance_id(code),
+            markdown=get_explain_executive_summary(code).strip(),
+        )
+        for code in SUPPORTED_UI_LANGUAGES
+        if code != DEFAULT_UI_LANG
+    )
+    default = ExecutiveGuidanceVariant(
+        id="default.v1", markdown=REPORT["EXPLAIN_EXECUTIVE_SUMMARY"].strip()
+    )
+    return (default, *localized)
+
+
+_EXECUTIVE_GUIDANCE_VARIANTS: Tuple[ExecutiveGuidanceVariant, ...] = _executive_guidance_variants()
 _EXECUTIVE_GUIDANCE_BY_ID: Dict[str, str] = {
     variant["id"]: variant["markdown"] for variant in _EXECUTIVE_GUIDANCE_VARIANTS
 }
@@ -116,7 +141,7 @@ def trusted_guidance_markdown_for_executive_html(payload: Dict[str, Any]) -> str
     raw = payload.get("guidance_markdown")
     if isinstance(raw, str) and raw.strip():
         normalized = raw.strip()
-        if normalized == EXECUTIVE_DEFAULT_GUIDANCE_MARKDOWN:
+        if normalized in _EXECUTIVE_GUIDANCE_BY_ID.values():
             return normalized
         guidance_id = str(payload.get("guidance_id") or "").strip()
         trusted = _EXECUTIVE_GUIDANCE_BY_ID.get(guidance_id)
@@ -126,7 +151,7 @@ def trusted_guidance_markdown_for_executive_html(payload: Dict[str, Any]) -> str
                 logger.warning(msg, "unknown", guidance_id)
             else:
                 logger.debug(msg, "missing", None)
-            return EXECUTIVE_DEFAULT_GUIDANCE_MARKDOWN
+            return _default_guidance_for_payload(payload)
         computed_guidance_id = _guidance_variant_id_from_markdown(normalized)
         expected_digest = hashlib.sha256(trusted.encode("utf-8")).hexdigest()
         digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
@@ -141,7 +166,20 @@ def trusted_guidance_markdown_for_executive_html(payload: Dict[str, Any]) -> str
             expected_digest[:12],
             digest[:12],
         )
-    return EXECUTIVE_DEFAULT_GUIDANCE_MARKDOWN
+    return _default_guidance_for_payload(payload)
+
+
+def _default_guidance_for_payload(payload: Dict[str, Any]) -> str:
+    return executive_guidance_for_lang(payload.get("language"))[1]
+
+
+def executive_guidance_for_lang(lang: object) -> Tuple[str, str]:
+    """Return (guidance_id, guidance_markdown) for a report language."""
+    code = normalize_ui_lang(lang)
+    guidance_id = (
+        EXECUTIVE_DEFAULT_GUIDANCE_ID if code == DEFAULT_UI_LANG else _localized_guidance_id(code)
+    )
+    return guidance_id, _EXECUTIVE_GUIDANCE_BY_ID[guidance_id]
 
 
 def executive_tier_definitions_payload() -> List[Dict[str, str]]:
@@ -247,9 +285,10 @@ def _render_guidance_html(payload: Dict[str, Any]) -> str:
     )
 
 
-def _executive_summary_lead_text() -> str:
-    lead = REPORT.get("EXECUTIVE_SUMMARY_LEAD")
-    return str(lead).strip() if isinstance(lead, str) else ""
+def _executive_summary_lead_text(lang: object = None) -> str:
+    default = REPORT.get("EXECUTIVE_SUMMARY_LEAD")
+    default_text = str(default).strip() if isinstance(default, str) else ""
+    return get_executive_summary_lead(lang) or default_text
 
 
 def _normalize_overview_input(
@@ -439,7 +478,8 @@ def build_executive_summary_html_view_model(
 
     safe_payload: Dict[str, Any] = {
         "title": str(payload.get("title") or "Executive Summary"),
-        "executive_lead": _executive_summary_lead_text(),
+        "language": normalize_ui_lang(payload.get("language") or "en"),
+        "executive_lead": _executive_summary_lead_text(payload.get("language")),
         "generated_at": str(payload.get("generated_at") or "N/A"),
         "deep_model": str(payload.get("deep_model") or payload.get("model_name") or "N/A"),
         "small_model": str(payload.get("small_model") or "N/A"),

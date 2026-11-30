@@ -6,6 +6,8 @@ import math
 import re
 from typing import Any, Iterator
 
+from oasis.helpers.ui_i18n import SUPPORTED_UI_LANGUAGES, t
+
 _AUDIT_PAYLOAD_INT_KEYS = frozenset(
     {"count", "high", "medium", "low", "total_items", "scored_items"}
 )
@@ -14,28 +16,53 @@ _AUDIT_PAYLOAD_FLOAT_KEYS = frozenset(
 )
 
 
+def normalize_audit_metric_label(raw_label: str) -> str:
+    """Case, punctuation and spacing insensitive form (keeps non-ASCII letters)."""
+    return " ".join(re.sub(r"[\W_]+", " ", str(raw_label or "").casefold()).split())
+
+
+def _localized(key: str) -> set[str]:
+    """``key`` as written by every shipped locale."""
+    return {t(key, code) for code in SUPPORTED_UI_LANGUAGES}
+
+
+# Reports are written in the audit language, so headings and labels are matched
+# against every locale in addition to the permissive English wording.
 AUDIT_METRICS_SECTION_HEADING_PATTERN = re.compile(
-    r"^##+\s*(audit\s+metrics?\s+summary|metrics?\s+summary|similarity\s+metrics?)\b.*$",
+    r"^##+\s*(audit\s+metrics?\s+summary|metrics?\s+summary|similarity\s+metrics?|"
+    + "|".join(sorted(re.escape(h) for h in _localized("audit_metrics_summary")))
+    + r")(?!\w).*$",
     re.IGNORECASE | re.MULTILINE,
 )
+_LOCALIZED_METRIC_KEYS: tuple[tuple[str, str, str], ...] = (
+    ("audit_count", "int", "count"),
+    ("audit_avg", "float", "avg_score"),
+    ("audit_median", "float", "median_score"),
+    ("audit_max", "float", "max_score"),
+    ("audit_min", "float", "min_score"),
+    ("audit_high_m", "int", "high"),
+    ("audit_med_m", "int", "medium"),
+    ("audit_low_m", "int", "low"),
+    ("audit_total_items", "int", "total_items"),
+    ("audit_scored", "int", "scored_items"),
+)
 AUDIT_METRIC_LABELS: dict[str, tuple[str, str]] = {
-    "count": ("int", "count"),
-    "average similarity": ("float", "avg_score"),
     "avg similarity": ("float", "avg_score"),
     "mean similarity": ("float", "avg_score"),
-    "median similarity": ("float", "median_score"),
-    "maximum similarity": ("float", "max_score"),
     "max similarity": ("float", "max_score"),
-    "minimum similarity": ("float", "min_score"),
     "min similarity": ("float", "min_score"),
+    **{
+        normalize_audit_metric_label(label): (kind, key)
+        for locale_key, kind, key in _LOCALIZED_METRIC_KEYS
+        for label in _localized(locale_key)
+    },
 }
-AUDIT_METRICS_TABLE_HEADER_LABELS = frozenset({"metric", "value"})
+AUDIT_METRICS_TABLE_HEADER_LABELS = frozenset(
+    normalize_audit_metric_label(label)
+    for key in ("audit_tbl_metric", "audit_tbl_value")
+    for label in _localized(key)
+)
 AUDIT_METRIC_TABLE_ROW_PATTERN = re.compile(r"^\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*$")
-
-
-def normalize_audit_metric_label(raw_label: str) -> str:
-    normalized = re.sub(r"[^a-z0-9]+", " ", str(raw_label or "").strip().lower())
-    return re.sub(r"\s+", " ", normalized).strip()
 
 
 def parse_first_int_metric(raw_value: str) -> int | None:

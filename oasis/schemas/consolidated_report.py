@@ -55,6 +55,7 @@ class ConsolidatedReportDocument(BaseModel):
     schema_version: int = Field(default=ANALYSIS_SCHEMA_VERSION)
     report_type: Literal["consolidated"] = "consolidated"
     title: str = "Consolidated multi-model report"
+    language: str = Field(default="en", description="Report content language (ISO code)")
     generated_at: str
     project: Optional[str] = Field(default=None, description="Project label (dashboard grouping)")
     analysis_root: Optional[str] = Field(

@@ -218,7 +218,7 @@ DashboardApp.populateFilters = function() {
     });
 
     if (modelFiltersContainer) {
-        modelFiltersContainer.innerHTML = modelFiltersHtml || '<div class="no-data">No model available</div>';
+        modelFiltersContainer.innerHTML = modelFiltersHtml || '<div class="no-data">' + DashboardApp._escapeHtml(DashboardApp.t('filter_no_model', 'No model available')) + '</div>';
     }
 
     // Populate vulnerability filters
@@ -253,7 +253,7 @@ DashboardApp.populateFilters = function() {
     });
     
     if (vulnFiltersContainer) {
-        vulnFiltersContainer.innerHTML = vulnFiltersHtml || '<div class="no-data">No vulnerability type available</div>';
+        vulnFiltersContainer.innerHTML = vulnFiltersHtml || '<div class="no-data">' + DashboardApp._escapeHtml(DashboardApp.t('filter_no_vuln', 'No vulnerability type available')) + '</div>';
     }
 
     // Populate severity filters (canonical tiers; counts = finding totals per tier, same as stats.risk_summary)
@@ -284,7 +284,7 @@ DashboardApp.populateFilters = function() {
     });
 
     if (severityFiltersContainer) {
-        severityFiltersContainer.innerHTML = severityFiltersHtml || '<div class="no-data">No severity data</div>';
+        severityFiltersContainer.innerHTML = severityFiltersHtml || '<div class="no-data">' + DashboardApp._escapeHtml(DashboardApp.t('filter_no_severity', 'No severity data')) + '</div>';
     }
 
     // Populate project filters
@@ -318,7 +318,7 @@ DashboardApp.populateFilters = function() {
     });
 
     if (projectFiltersContainer) {
-        projectFiltersContainer.innerHTML = projectFiltersHtml || '<div class="no-data">No project label available</div>';
+        projectFiltersContainer.innerHTML = projectFiltersHtml || '<div class="no-data">' + DashboardApp._escapeHtml(DashboardApp.t('filter_no_project', 'No project label available')) + '</div>';
     }
 
     // Populate language filters
@@ -350,7 +350,7 @@ DashboardApp.populateFilters = function() {
     });
 
     if (languageFiltersContainer) {
-        languageFiltersContainer.innerHTML = languageFiltersHtml || '<div class="no-data">No language available</div>';
+        languageFiltersContainer.innerHTML = languageFiltersHtml || '<div class="no-data">' + DashboardApp._escapeHtml(DashboardApp.t('filter_no_language', 'No language available')) + '</div>';
     }
     
     // Populate format filters
@@ -371,7 +371,7 @@ DashboardApp.populateFilters = function() {
     });
     
     if (formatFiltersContainer) {
-        formatFiltersContainer.innerHTML = formatFiltersHtml || '<div class="no-data">No format available</div>';
+        formatFiltersContainer.innerHTML = formatFiltersHtml || '<div class="no-data">' + DashboardApp._escapeHtml(DashboardApp.t('filter_no_format', 'No format available')) + '</div>';
     }
     
     // Re-add event listeners
