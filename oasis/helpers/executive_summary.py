@@ -14,6 +14,8 @@ from oasis.helpers.dashboard import (
     EXEC_SUMMARY_EMBEDDING_TIERS,
     dashboard_reports_href,
     executive_summary_tier_heading,
+    executive_summary_tier_heading_for_id,
+    executive_summary_tier_name,
     preferred_detail_relative_path_and_format,
 )
 from oasis.helpers.progress import (
@@ -121,12 +123,17 @@ def _safe_similarity_score(
     return parsed
 
 
-def executive_tier_name_and_description_for_id(tier_id: str) -> Tuple[str, str]:
+def executive_tier_name_and_description_for_id(
+    tier_id: str, lang: object = None
+) -> Tuple[str, str]:
     """Canonical tier label and tooltip text for ``tier_id``."""
     tier_obj = next((t for t in EXEC_SUMMARY_EMBEDDING_TIERS if t["id"] == tier_id), None)
     if tier_obj is None:
         return tier_id, tier_id
-    return tier_obj["name"], executive_summary_tier_heading(tier_obj)
+    return (
+        executive_summary_tier_name(tier_obj, lang),
+        executive_summary_tier_heading(tier_obj, lang),
+    )
 
 
 def trusted_guidance_markdown_for_executive_html(payload: Dict[str, Any]) -> str:
@@ -182,12 +189,12 @@ def executive_guidance_for_lang(lang: object) -> Tuple[str, str]:
     return guidance_id, _EXECUTIVE_GUIDANCE_BY_ID[guidance_id]
 
 
-def executive_tier_definitions_payload() -> List[Dict[str, str]]:
+def executive_tier_definitions_payload(lang: object = None) -> List[Dict[str, str]]:
     return [
         {
             "id": tier["id"],
-            "name": tier["name"],
-            "description": executive_summary_tier_heading(tier),
+            "name": executive_summary_tier_name(tier, lang),
+            "description": executive_summary_tier_heading(tier, lang),
         }
         for tier in EXEC_SUMMARY_EMBEDDING_TIERS
     ]
@@ -355,10 +362,12 @@ def build_similarity_rows_for_executive_html(
     return rows
 
 
-def _normalize_tier_definitions(payload: Dict[str, Any]) -> List[Dict[str, str]]:
+def _normalize_tier_definitions(
+    payload: Dict[str, Any], lang: object = None
+) -> List[Dict[str, str]]:
     raw = payload.get("tier_definitions")
     if not isinstance(raw, list):
-        return executive_tier_definitions_payload()
+        return executive_tier_definitions_payload(lang)
     normalized: List[Dict[str, str]] = []
     for row in raw:
         if not isinstance(row, dict):
@@ -368,10 +377,12 @@ def _normalize_tier_definitions(payload: Dict[str, Any]) -> List[Dict[str, str]]
         tier_desc = str(row.get("description") or "").strip()
         if not tier_id and not tier_name and not tier_desc:
             continue
-        if not tier_name and tier_id:
-            tier_name, _default_desc = executive_tier_name_and_description_for_id(tier_id)
-        if not tier_desc and tier_id:
-            _default_name, tier_desc = executive_tier_name_and_description_for_id(tier_id)
+        if tier_id:
+            localized_name, localized_desc = executive_tier_name_and_description_for_id(tier_id, lang)
+            # Known tier ids render in the report language even for older payloads.
+            if localized_name != tier_id:
+                tier_name = localized_name
+                tier_desc = localized_desc
         normalized.append(
             {
                 "id": tier_id,
@@ -379,7 +390,7 @@ def _normalize_tier_definitions(payload: Dict[str, Any]) -> List[Dict[str, str]]
                 "description": tier_desc,
             }
         )
-    return normalized or executive_tier_definitions_payload()
+    return normalized or executive_tier_definitions_payload(lang)
 
 
 def _coerce_non_negative_int(
@@ -427,7 +438,9 @@ def _detail_report_stem_from_similarity_row(row: Dict[str, Any]) -> str:
 
 
 # Progress payload shaping helper.
-def _build_progress_summary(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def _build_progress_summary(
+    payload: Dict[str, Any], lang: object = None
+) -> Optional[Dict[str, Any]]:
     prog = payload.get("progress")
     if not isinstance(prog, dict):
         return None
@@ -440,7 +453,7 @@ def _build_progress_summary(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]
         )
         return None
     try:
-        is_partial, _sk, status_label = scan_progress_status_meta(prog)
+        is_partial, _sk, status_label = scan_progress_status_meta(prog, lang)
     except (AttributeError, KeyError, TypeError, ValueError) as exc:
         logger.warning(
             "Executive summary HTML: invalid progress status payload; %s",
@@ -462,8 +475,12 @@ def build_executive_summary_html_view_model(
     preview_context: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Shape canonical executive-summary JSON plus HTML-only fields for Jinja."""
+    lang = normalize_ui_lang(payload.get("language") or "en")
     vulnerability_summary_items = _sorted_summary_items(payload.get("vulnerability_summary"))
-    similarity_tier_items = _sorted_summary_items(payload.get("similarity_tier_counts"))
+    similarity_tier_items = [
+        (executive_summary_tier_heading_for_id(str(tier_id), lang), count)
+        for tier_id, count in _sorted_summary_items(payload.get("similarity_tier_counts"))
+    ]
     guidance_html = _render_guidance_html(payload)
     similarity_rows = build_similarity_rows_for_executive_html(
         payload,
@@ -473,12 +490,12 @@ def build_executive_summary_html_view_model(
     overview = _normalize_overview_input(payload, vulnerability_summary_items)
     overview = _backfill_overview_from_highlights(overview, similarity_rows)
 
-    tier_definitions = _normalize_tier_definitions(payload)
-    progress_summary = _build_progress_summary(payload)
+    tier_definitions = _normalize_tier_definitions(payload, lang)
+    progress_summary = _build_progress_summary(payload, lang)
 
     safe_payload: Dict[str, Any] = {
         "title": str(payload.get("title") or "Executive Summary"),
-        "language": normalize_ui_lang(payload.get("language") or "en"),
+        "language": lang,
         "executive_lead": _executive_summary_lead_text(payload.get("language")),
         "generated_at": str(payload.get("generated_at") or "N/A"),
         "deep_model": str(payload.get("deep_model") or payload.get("model_name") or "N/A"),

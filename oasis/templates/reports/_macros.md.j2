@@ -50,7 +50,7 @@
 
 {% macro render_chunk_source_lines(chunk) -%}
 {% if chunk.start_line is not none and chunk.end_line is not none %}
-_{{ t('source_lines') }} {{ chunk.start_line }}-{{ chunk.end_line }} (1-based, inclusive)._
+_{{ t('source_lines') }} {{ chunk.start_line }}-{{ chunk.end_line }} {{ t('md_source_lines_note') }}._
 {% endif %}
 {%- endmacro %}
 

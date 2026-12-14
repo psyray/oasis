@@ -436,14 +436,14 @@ DashboardApp.populateFilters = function() {
         dateFiltersContainer.innerHTML = `
             <div class="date-filter-inputs">
                 <div class="date-input-group">
-                    <label for="date-start">Start:</label>
+                    <label for="date-start">${DashboardApp.t('date_start', 'Start:')}</label>
                     <input type="date" id="date-start" class="date-input">
                 </div>
                 <div class="date-input-group">
-                    <label for="date-end">End:</label>
+                    <label for="date-end">${DashboardApp.t('date_end', 'End:')}</label>
                     <input type="date" id="date-end" class="date-input">
                 </div>
-                <button id="date-filter-apply" class="btn btn-primary">🔍 Apply</button>
+                <button id="date-filter-apply" class="btn btn-primary">🔍 ${DashboardApp.t('date_apply', 'Apply')}</button>
             </div>
         `;
         

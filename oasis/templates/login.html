@@ -2,7 +2,7 @@
 
 {% block title %}{{ t('login_title') if t is defined else 'OASIS - Login' }}{% endblock %}
 
-{% block header_title %}{{ t('login_header') if t is defined else 'Login' }}{% endblock %}
+{% set header_title = t('login_header') if t is defined else 'Login' %}
 
 {% block content %}
     <div class="login-body">

@@ -494,14 +494,14 @@ DashboardApp.renderStats = function() {
     const statsHtml = `
         <div class="dashboard-cards">
             <div class="card">
-                <div class="card-title">📊 Reports</div>
+                <div class="card-title">📊 ${DashboardApp._escapeHtml(DashboardApp.t('stats_reports', 'Reports'))}</div>
                 <div class="card-value">${DashboardApp.stats.total_reports || 0}</div>
-                <div class="card-label">Reports generated</div>
+                <div class="card-label">${DashboardApp._escapeHtml(DashboardApp.t('stats_reports_generated', 'Reports generated'))}</div>
             </div>
             <div class="card">
-                <div class="card-title">🤖 Models</div>
+                <div class="card-title">🤖 ${DashboardApp._escapeHtml(DashboardApp.t('stats_models', 'Models'))}</div>
                 <div class="card-value">${Object.keys(DashboardApp.stats.models || {}).length}</div>
-                <div class="card-label">AI models used</div>
+                <div class="card-label">${DashboardApp._escapeHtml(DashboardApp.t('stats_models_used', 'AI models used'))}</div>
             </div>
             <div class="card">
                 <div class="card-title">🛡️ ${DashboardApp._escapeHtml(DashboardApp.t('stats_vuln_types', 'Vulnerability types'))}</div>
@@ -511,7 +511,7 @@ DashboardApp.renderStats = function() {
             <div class="card risk-summary-card">
                 <div class="card-title">📈 ${DashboardApp._escapeHtml(DashboardApp.t('stats_findings_by_severity', 'Findings by severity (LLM)'))}</div>
                 <div class="stats-severity-chart-wrap">
-                    <canvas id="stats-severity-chart" width="400" height="180" aria-label="Findings by severity chart"></canvas>
+                    <canvas id="stats-severity-chart" width="400" height="180" aria-label="${DashboardApp._escapeHtml(DashboardApp.t('stats_severity_chart_aria', 'Findings by severity chart'))}"></canvas>
                 </div>
                 <div class="stats-severity-badges">
                     <span class="badge badge-critical">🔴 ${DashboardApp.stats.risk_summary.critical != null ? DashboardApp.stats.risk_summary.critical : 0} ${DashboardApp._escapeHtml(DashboardApp.t('severity_critical', 'Critical'))}</span>
@@ -569,7 +569,7 @@ DashboardApp.progressTestedVulnsInnerHtml = function (entry) {
             const emoji = DashboardApp.getVulnerabilityEmoji(String(vuln).toLowerCase().replace(/ /g, '_')).trim() || '🔒';
             return `<span class="progress-vuln-emoji" title="${h(vuln)}">${h(emoji)}</span>`;
         }).join('')
-        : '<span class="progress-vuln-empty">No vulnerabilities completed yet</span>';
+        : '<span class="progress-vuln-empty">' + DashboardApp._escapeHtml(DashboardApp.t('progress_no_vulns_completed', 'No vulnerabilities completed yet')) + '</span>';
 };
 
 /** Shared phases fragment (active phase + summary rows) for full builds + in-place updates. */

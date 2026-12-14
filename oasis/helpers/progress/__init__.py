@@ -6,11 +6,6 @@ import logging
 from typing import Any, Dict, List, Optional, Tuple
 
 from ...enums import AnalysisType, PhaseRowStatus, ProgressActivePhase, ProgressPhaseRowId
-from .numbers import (
-    phase_row_completed_total,
-    vuln_completed_total_pair,
-    wire_nonneg_int,
-)
 from ..phases.scan import (
     adaptive_phases_identifying,
     adaptive_scan_phases,
@@ -21,6 +16,12 @@ from ..phases.scan import (
     phase_triple,
     safe_code_base_file_count,
     standard_scan_phases_vuln_types,
+)
+from ..ui_i18n import t as _ui_t
+from .numbers import (
+    phase_row_completed_total,
+    vuln_completed_total_pair,
+    wire_nonneg_int,
 )
 
 # Wire contract constants (sync with publish_incremental_summary, Report, web dashboard readers).
@@ -46,6 +47,33 @@ SCAN_PROGRESS_STATUS_MARKDOWN_LABELS: dict[str, str] = {
     "failed": "Failed",
     "succeeded": "Succeeded",
     "finished": "Finished",
+}
+
+SCAN_PROGRESS_STATUS_MARKDOWN_KEYS: dict[str, str] = {
+    "in_progress": "md_status_in_progress",
+    "complete": "md_status_complete",
+    "aborted": "md_status_aborted",
+    "failed": "md_status_failed",
+    "succeeded": "md_status_succeeded",
+    "finished": "md_status_finished",
+}
+
+PHASE_LABEL_MARKDOWN_KEYS: dict[str, str] = {
+    ProgressPhaseRowId.EMBEDDINGS.value: "md_phase_embeddings",
+    ProgressPhaseRowId.INITIAL_SCAN.value: "md_phase_initial_scan",
+    ProgressPhaseRowId.DEEP_ANALYSIS.value: "md_phase_deep_analysis",
+    ProgressPhaseRowId.ADAPTIVE_SCAN.value: "md_phase_adaptive_scan",
+    ProgressPhaseRowId.GRAPH_DISCOVER.value: "md_phase_graph_discover",
+    ProgressPhaseRowId.GRAPH_CHUNK_SCAN.value: "md_phase_graph_chunk_scan",
+    ProgressPhaseRowId.GRAPH_CONTEXT_EXPAND.value: "md_phase_graph_context_expand",
+    ProgressPhaseRowId.GRAPH_DEEP.value: "md_phase_graph_deep",
+    ProgressPhaseRowId.GRAPH_VERIFY.value: "md_phase_graph_verify",
+}
+
+PHASE_STATUS_MARKDOWN_KEYS: dict[str, str] = {
+    PhaseRowStatus.PENDING.value: "md_phase_status_pending",
+    PhaseRowStatus.IN_PROGRESS.value: "md_phase_status_in_progress",
+    PhaseRowStatus.COMPLETE.value: "md_phase_status_complete",
 }
 
 SCAN_PROGRESS_EXTENDED_KEYS = frozenset(
@@ -442,13 +470,20 @@ def phase_row_counts(row: Dict[str, Any]) -> Tuple[int, int]:
     return phase_row_completed_total(row.get("completed", 0), row.get("total", 0))
 
 
-def scan_progress_status_meta(progress: Dict[str, Any]) -> Tuple[bool, str, str]:
+def scan_progress_status_meta(
+    progress: Dict[str, Any], lang: object = None
+) -> Tuple[bool, str, str]:
     """Derive ``is_partial``, canonical ``status_key``, and human ``status_label`` for markdown."""
     is_partial = bool(progress.get("is_partial", False))
     status_key = str(progress.get("status") or "").strip().lower()
     if status_key not in SCAN_PROGRESS_STATUS_EXPLICIT:
         status_key = "in_progress" if is_partial else "complete"
-    label = SCAN_PROGRESS_STATUS_MARKDOWN_LABELS.get(status_key, "Complete")
+    fallback = SCAN_PROGRESS_STATUS_MARKDOWN_LABELS.get(status_key, "Complete")
+    label = _ui_t(
+        SCAN_PROGRESS_STATUS_MARKDOWN_KEYS.get(status_key, "md_status_complete"),
+        lang,
+        fallback,
+    )
     return is_partial, status_key, label
 
 
@@ -478,30 +513,47 @@ def scan_progress_tested_and_current(progress: Dict[str, Any]) -> Tuple[List[str
     return tested, current_v
 
 
-def append_pipeline_phases_markdown(report: List[str], phases: Any) -> None:
+def append_pipeline_phases_markdown(
+    report: List[str], phases: Any, lang: object = None
+) -> None:
     if not isinstance(phases, list) or not phases:
         return
-    report.append("\n### Pipeline phases")
+    report.append("\n### " + _ui_t("md_pipeline_phases", lang, "Pipeline phases"))
     report.extend(
         [
-            "| Phase | Status | Progress |",
+            "| "
+            + " | ".join(
+                (
+                    _ui_t("md_tbl_phase", lang, "Phase"),
+                    _ui_t("md_tbl_status", lang, "Status"),
+                    _ui_t("md_tbl_progress", lang, "Progress"),
+                )
+            )
+            + " |",
             "|-------|--------|----------|",
         ]
     )
     for row in phases:
         if not isinstance(row, dict):
             continue
-        label = str(row.get("label") or row.get("id") or "").strip() or "—"
-        st = str(row.get("status") or "").strip() or "—"
+        row_id = str(row.get("id") or "").strip()
+        raw_label = str(row.get("label") or row.get("id") or "").strip() or "—"
+        label_key = PHASE_LABEL_MARKDOWN_KEYS.get(row_id)
+        label = _ui_t(label_key, lang, raw_label) if label_key else raw_label
+        raw_status = str(row.get("status") or "").strip() or "—"
+        status_key = PHASE_STATUS_MARKDOWN_KEYS.get(raw_status)
+        status_label = _ui_t(status_key, lang, raw_status) if status_key else raw_status
         c, t = phase_row_counts(row)
-        report.append(f"| {label} | {st} | {c}/{t} |")
+        report.append(f"| {label} | {status_label} | {c}/{t} |")
 
 
-def append_adaptive_subphases_markdown(report: List[str], adaptive_subphases: Any) -> None:
+def append_adaptive_subphases_markdown(
+    report: List[str], adaptive_subphases: Any, lang: object = None
+) -> None:
     """Render legacy adaptive-shaped ``adaptive_subphases`` block when present in payloads."""
     if not isinstance(adaptive_subphases, dict) or not adaptive_subphases:
         return
-    report.append("\n#### Adaptive sub-phases")
+    report.append("\n#### " + _ui_t("md_adaptive_subphases", lang, "Adaptive sub-phases"))
     for sub_id, sub in adaptive_subphases.items():
         if not isinstance(sub, dict):
             continue

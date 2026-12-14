@@ -3029,5 +3029,86 @@ class TestLocalizedAuditMarkdown(unittest.TestCase):
         self.assertIn("Mod\u00e8le: m", header)
 
 
+class TestReportI18nTiersAndProgress(unittest.TestCase):
+    def test_tier_definitions_localized(self):
+        from oasis.helpers.executive_summary import executive_tier_definitions_payload
+
+        payload = {row["id"]: row for row in executive_tier_definitions_payload("fr")}
+        self.assertEqual(payload["strong"]["name"], "Forte")
+        self.assertIn("Correspondance d’embeddings forte", payload["strong"]["description"])
+        self.assertIn("0,80", payload["strong"]["description"])
+        self.assertNotIn("embedding match", payload["weak"]["description"])
+
+    def test_tier_order_localized(self):
+        from oasis.helpers.dashboard import executive_summary_tier_order
+
+        order = dict(executive_summary_tier_order("pl"))
+        self.assertIn("Mocne dopasowanie embeddingów", order["strong"])
+        self.assertNotIn("Strong embedding match", order["strong"])
+
+    def test_preview_tier_counts_use_localized_labels(self):
+        from oasis.helpers.executive_summary import build_executive_summary_html_view_model
+
+        report = Report(input_path=".", output_format=["json"], language="fr")
+        payload = {
+            "language": "fr",
+            "title": "Synthèse",
+            "generated_at": "g",
+            "similarity_tier_counts": {"weak": 2, "moderate": 1},
+            "tier_definitions": [],
+            "progress": {
+                "status": "complete",
+                "completed_vulnerabilities": 2,
+                "total_vulnerabilities": 2,
+            },
+        }
+        view = build_executive_summary_html_view_model(payload, report)
+        labels = [label for label, _count in view["similarity_tier_counts"]]
+        self.assertTrue(
+            any("Correspondance d’embeddings faible" in label for label in labels), labels
+        )
+        self.assertFalse(any(label in ("weak", "moderate") for label in labels), labels)
+        self.assertEqual(view["progress_summary"]["status_label"], "Terminée")
+
+    def test_pipeline_phases_markdown_localized(self):
+        from oasis.helpers.progress import (
+            append_pipeline_phases_markdown,
+            scan_progress_status_meta,
+        )
+
+        lines = []
+        append_pipeline_phases_markdown(
+            lines,
+            [
+                {
+                    "id": "graph_deep",
+                    "label": "Deep analysis",
+                    "status": "complete",
+                    "completed": 1,
+                    "total": 1,
+                }
+            ],
+            lang="fr",
+        )
+        md = "\n".join(lines)
+        self.assertIn("Phases du pipeline", md)
+        self.assertIn("Analyse approfondie", md)
+        self.assertIn("Terminée", md)
+        self.assertNotIn("Pipeline phases", md)
+        self.assertNotIn("Deep analysis", md)
+        _partial, _key, label = scan_progress_status_meta({"status": "complete"}, "fr")
+        self.assertEqual(label, "Terminée")
+
+    def test_source_lines_note_localized_in_md_export(self):
+        from oasis.helpers.ui_i18n import t
+
+        report = Report(input_path=".", output_format=["md"], language="fr")
+        doc = TestReportPolishRendering._vuln_doc("fr")
+        md = report._render_report_template(
+            "reports/vulnerability_export.md.j2", "fr", document=doc
+        )
+        self.assertIn(t("md_source_lines_note", "fr"), md)
+
+
 if __name__ == "__main__":
     unittest.main()

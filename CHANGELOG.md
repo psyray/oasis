@@ -6,6 +6,10 @@
 - 🇵🇱 **Polish language support**: reports with `-l pl` (LLM responses, headings, table labels, Markdown/HTML), dashboard, assistant panel and CLI help. In Polish the product presents itself as **Otwarty Automatyczny System Identyfikacji Słabości**.
 - 🇫🇷 **French language support — en hommage à l'auteur / w hołdzie twórcy**: dashboard, reports, assistant panel and CLI help. In French the product presents itself as **Outil d'Analyse et de Surveillance Intelligente de la Sécurité** (O.A.S.I.S.).
 
+### 🐛 Fixed
+
+- 🧩 **i18n completeness (follow-up to #63)**: localized dashboard/login header titles, date-filter labels, stats cards, theme-toggle labels, executive-summary tier names/headings, tier-count labels, scan-progress block and phase labels, source-line notes, and report error messages (#64).
+
 ## 🚀 [0.7.0] - 2026-09-09
 
 ### ✨ Added

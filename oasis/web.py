@@ -1954,7 +1954,11 @@ class WebServer:
                     return (
                         jsonify(
                             {
-                                'error': 'Canonical report is JSON; use JSON preview endpoint.',
+                                'error': ui_t(
+                                    'error_canonical_json_preview',
+                                    self._resolve_request_ui_lang(),
+                                    'Canonical report is JSON; use JSON preview endpoint.',
+                                ),
                             }
                         ),
                         409,
