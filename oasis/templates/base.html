@@ -7,6 +7,12 @@
         (function () {
             var storageKey = 'oasis-ui-theme';
             var root = document.documentElement;
+            var themeUi = {
+                light: {{ (t('theme_light') if t is defined else 'Light')|tojson }},
+                dark: {{ (t('theme_dark') if t is defined else 'Dark')|tojson }},
+                switchLight: {{ (t('theme_switch_light') if t is defined else 'Switch to light mode')|tojson }},
+                switchDark: {{ (t('theme_switch_dark') if t is defined else 'Switch to dark mode')|tojson }}
+            };
             function detectTheme() {
                 var preferred = 'light';
                 try {
@@ -40,11 +46,12 @@
                     icon.textContent = theme === 'dark' ? '☀️' : '🌙';
                 }
                 if (label) {
-                    label.textContent = theme === 'dark' ? 'Light' : 'Dark';
+                    label.textContent = theme === 'dark' ? themeUi.light : themeUi.dark;
                 }
+                var nextLabel = next === 'light' ? themeUi.switchLight : themeUi.switchDark;
                 button.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
-                button.setAttribute('aria-label', 'Switch to ' + next + ' mode');
-                button.setAttribute('title', 'Switch to ' + next + ' mode');
+                button.setAttribute('aria-label', nextLabel);
+                button.setAttribute('title', nextLabel);
             }
             function bindThemeToggleOnce() {
                 var button = document.getElementById('theme-toggle');

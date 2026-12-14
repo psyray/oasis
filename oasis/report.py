@@ -61,6 +61,7 @@ from .helpers.dashboard import (
     EXEC_SUMMARY_EMBEDDING_TIER_ORDER,
     dashboard_reports_href,
     executive_summary_similarity_tier_id,
+    executive_summary_tier_order,
     preferred_detail_relative_path_and_format,
 )
 from .helpers.executive_summary import (
@@ -981,7 +982,7 @@ class Report:
     def _extend_executive_summary_similarity_sections(
         self, report: List[str], similarity_groups: Dict[str, List[Dict[str, Any]]]
     ) -> None:
-        for tier_id, tier_title in EXEC_SUMMARY_EMBEDDING_TIER_ORDER:
+        for tier_id, tier_title in executive_summary_tier_order(self._report_lang()):
             findings = similarity_groups.get(tier_id) or []
             if not findings:
                 continue
@@ -1077,8 +1078,10 @@ class Report:
             "language": primary_language_subtag(getattr(self, "language_code", None)) or "en",
             "guidance_id": self._executive_guidance_id(),
             "guidance_markdown": self._executive_guidance_markdown(),
-            "tier_definitions": executive_tier_definitions_payload(),
-            "similarity_highlights": executive_similarity_highlights_rows(similarity_groups),
+            "tier_definitions": executive_tier_definitions_payload(self._report_lang()),
+            "similarity_highlights": executive_similarity_highlights_rows(
+                similarity_groups, lang=self._report_lang()
+            ),
         }
 
     def _executive_guidance_id(self) -> str:
@@ -1238,7 +1241,9 @@ class Report:
 
     def _append_scan_progress_section(self, progress, report):
         completed, total = scan_progress_vulnerability_counts(progress)
-        is_partial, status_key, status_label = scan_progress_status_meta(progress)
+        is_partial, status_key, status_label = scan_progress_status_meta(
+            progress, self._report_lang()
+        )
         tested_vulnerabilities, current_vulnerability = scan_progress_tested_and_current(progress)
 
         report.extend(
@@ -1257,8 +1262,12 @@ class Report:
         if tested_vulnerabilities:
             report.append("- " + _report_t("md_tested_vulns", self._report_lang(), "Tested vulnerabilities") + ": " + ", ".join(tested_vulnerabilities))
 
-        append_pipeline_phases_markdown(report, progress.get("phases"))
-        append_adaptive_subphases_markdown(report, progress.get("adaptive_subphases"))
+        append_pipeline_phases_markdown(
+            report, progress.get("phases"), lang=self._report_lang()
+        )
+        append_adaptive_subphases_markdown(
+            report, progress.get("adaptive_subphases"), lang=self._report_lang()
+        )
 
         payload: Dict[str, Any] = {
             "completed_vulnerabilities": completed,

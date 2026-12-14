@@ -135,6 +135,57 @@ class TestDashboardUiLanguage(unittest.TestCase):
         self.assertIn("Panel OASIS", html)
         self.assertIn("Otwarty Automatyczny System Identyfikacji Słabości", html)
 
+    def test_dashboard_header_title_localized(self):
+        from oasis.helpers.ui_i18n import t
+
+        client, _ = self._make_client(ui_lang="fr")
+        html = client.get("/").get_data(as_text=True)
+        self.assertIn(f'<h1 class="title">{t("dashboard_header", "fr")}</h1>', html)
+
+    def test_login_header_title_localized(self):
+        from oasis.helpers.ui_i18n import t
+
+        client, server = self._make_client()
+        with client.application.test_request_context("/login?lang=fr"):
+            html = server._render_login_template().get_data(as_text=True)
+        self.assertIn(f'<h1 class="title">{t("login_header", "fr")}</h1>', html)
+
+    def test_date_filter_labels_localized_in_dashboard_html(self):
+        import re
+
+        from oasis.helpers.ui_i18n import t
+
+        client, _ = self._make_client()
+        html = client.get("/?lang=pl").get_data(as_text=True)
+        start = re.search(r'<label for="date-start">([^<]*)</label>', html)
+        end = re.search(r'<label for="date-end">([^<]*)</label>', html)
+        apply = re.search(
+            r'<button id="date-filter-apply" class="btn btn-primary">🔍 ([^<]*)</button>',
+            html,
+        )
+        self.assertIsNotNone(start)
+        self.assertIsNotNone(end)
+        self.assertIsNotNone(apply)
+        self.assertEqual(start.group(1).strip(), t("date_start", "pl"))
+        self.assertEqual(end.group(1).strip(), t("date_end", "pl"))
+        self.assertEqual(apply.group(1).strip(), t("date_apply", "pl"))
+
+    def test_theme_toggle_strings_localized(self):
+        import json
+        import re
+
+        from oasis.helpers.ui_i18n import t
+
+        client, _ = self._make_client()
+        html = client.get("/?lang=fr").get_data(as_text=True)
+        dark = re.search(r'dark:\s*("(?:[^"\\]|\\.)*")', html)
+        switch_dark = re.search(r'switchDark:\s*("(?:[^"\\]|\\.)*")', html)
+        self.assertIsNotNone(dark)
+        self.assertIsNotNone(switch_dark)
+        self.assertEqual(json.loads(dark.group(1)), t("theme_dark", "fr"))
+        self.assertEqual(json.loads(switch_dark.group(1)), t("theme_switch_dark", "fr"))
+        self.assertIn("themeUi.switchDark", html)
+
     def test_dashboard_sets_ui_lang_cookie(self):
         client, _ = self._make_client()
         resp = client.get("/?lang=pl")

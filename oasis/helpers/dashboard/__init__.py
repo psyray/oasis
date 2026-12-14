@@ -29,6 +29,9 @@ from .exec_summary_tiers import (
     ExecSummaryTier,
     executive_summary_similarity_tier_id,
     executive_summary_tier_heading,
+    executive_summary_tier_heading_for_id,
+    executive_summary_tier_name,
+    executive_summary_tier_order,
     executive_summary_tiers_inline_text,
     executive_summary_tiers_markdown_bullets,
 )

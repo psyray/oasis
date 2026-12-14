@@ -360,7 +360,7 @@ DashboardApp.openReport = function(path, format, options) {
                     DashboardApp._appendTextMessage(
                         modalContent,
                         'error-message',
-                        'Unable to load report content.'
+                        DashboardApp.t('error_unable_load_report', 'Unable to load report content.')
                     );
                 }
                 DashboardApp._finalizeReportModalView(opts.restoreScrollTop);
@@ -437,7 +437,7 @@ DashboardApp.openReport = function(path, format, options) {
                     DashboardApp._appendTextMessage(
                         modalContent,
                         'error-message',
-                        'Unable to load report content.'
+                        DashboardApp.t('error_unable_load_report', 'Unable to load report content.')
                     );
                 }
                 DashboardApp._finalizeReportModalView(opts.restoreScrollTop);
@@ -464,7 +464,7 @@ DashboardApp.openReport = function(path, format, options) {
                             DashboardApp._appendTextMessage(
                                 modalContent,
                                 'error-message',
-                                'Unable to load report content.'
+                                DashboardApp.t('error_unable_load_report', 'Unable to load report content.')
                             );
                         }
                         DashboardApp._finalizeReportModalView(opts.restoreScrollTop);
@@ -649,7 +649,7 @@ DashboardApp.closeReportModal = function() {
  */
 DashboardApp.convertMarkdownToHtml = function (markdown) {
     if (!markdown) {
-        return '<p>Empty content</p>';
+        return '<p>' + DashboardApp._escapeHtml(DashboardApp.t('error_empty_content', 'Empty content')) + '</p>';
     }
     const simpleFallback = function (md) {
         return String(md)
