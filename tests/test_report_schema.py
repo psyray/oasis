@@ -3099,6 +3099,82 @@ class TestReportI18nTiersAndProgress(unittest.TestCase):
         _partial, _key, label = scan_progress_status_meta({"status": "complete"}, "fr")
         self.assertEqual(label, "Terminée")
 
+    def test_unknown_tier_backfills_missing_fields(self):
+        from oasis.helpers.executive_summary import build_executive_summary_html_view_model
+
+        report = Report(input_path=".", output_format=["json"], language="fr")
+        view = build_executive_summary_html_view_model(
+            {"language": "fr", "tier_definitions": [{"id": "custom", "name": "Custom label"}]},
+            report,
+        )
+        row = next(t for t in view["tier_definitions"] if t["id"] == "custom")
+        self.assertEqual(row["name"], "Custom label")
+        self.assertEqual(row["description"], "custom")
+
+    def test_adaptive_subphases_markdown_localized(self):
+        from oasis.helpers.progress import append_adaptive_subphases_markdown
+
+        lines = []
+        append_adaptive_subphases_markdown(
+            lines,
+            {
+                "identify_files": {
+                    "label": "Identify vulnerable files",
+                    "status": "complete",
+                    "completed": 1,
+                    "total": 2,
+                }
+            },
+            lang="fr",
+        )
+        md = "\n".join(lines)
+        self.assertIn("Sous-phases adaptatives", md)
+        self.assertIn("Identifier les fichiers vulnérables", md)
+        self.assertIn("Terminée", md)
+        self.assertNotIn("Identify vulnerable files", md)
+
+    def test_similarity_highlights_localized(self):
+        from oasis.helpers.executive_summary import executive_similarity_highlights_rows
+
+        rows = executive_similarity_highlights_rows(
+            {"weak": [{"vuln_type": "XSS", "file_path": "a.py", "score": 0.2}]},
+            lang="fr",
+        )
+        self.assertEqual(rows[0]["tier_name"], "Faible")
+        self.assertIn("Correspondance d’embeddings faible", rows[0]["tier_description"])
+
+    def test_similarity_highlights_override_payload_language(self):
+        from oasis.helpers.executive_summary import build_executive_summary_html_view_model
+
+        report = Report(input_path=".", output_format=["json"], language="fr")
+        view = build_executive_summary_html_view_model(
+            {
+                "language": "fr",
+                "similarity_highlights": [
+                    {
+                        "tier_id": "weak",
+                        "tier_name": "Weak",
+                        "tier_description": "Weak embedding match",
+                        "vuln_type": "XSS",
+                        "file_path": "a.py",
+                        "similarity_score": 0.2,
+                    }
+                ],
+            },
+            report,
+        )
+        row = view["similarity_rows"][0]
+        self.assertEqual(row["tier_name"], "Faible")
+        self.assertIn("Correspondance d’embeddings faible", row["tier_description"])
+
+    def test_french_guidance_mentions_localized_tiers(self):
+        from oasis.helpers.ui_i18n import get_explain_executive_summary
+
+        text = get_explain_executive_summary("fr")
+        self.assertIn("fort", text.lower())
+        self.assertIn("0,80", text)
+        self.assertNotIn("Strong embedding match", text)
+
     def test_source_lines_note_localized_in_md_export(self):
         from oasis.helpers.ui_i18n import t
 

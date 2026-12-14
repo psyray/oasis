@@ -430,24 +430,38 @@ DashboardApp.populateFilters = function() {
         });
     });
     
-    // Add date filter HTML
+    // Add date filter controls
     const dateFiltersContainer = document.getElementById('date-filters');
     if (dateFiltersContainer) {
-        dateFiltersContainer.innerHTML = `
-            <div class="date-filter-inputs">
-                <div class="date-input-group">
-                    <label for="date-start">${DashboardApp.t('date_start', 'Start:')}</label>
-                    <input type="date" id="date-start" class="date-input">
-                </div>
-                <div class="date-input-group">
-                    <label for="date-end">${DashboardApp.t('date_end', 'End:')}</label>
-                    <input type="date" id="date-end" class="date-input">
-                </div>
-                <button id="date-filter-apply" class="btn btn-primary">🔍 ${DashboardApp.t('date_apply', 'Apply')}</button>
-            </div>
-        `;
-        
-        const dateFilterBtn = document.getElementById('date-filter-apply');
+        const wrap = document.createElement('div');
+        wrap.className = 'date-filter-inputs';
+
+        const buildGroup = function (inputId, labelKey, fallback) {
+            const group = document.createElement('div');
+            group.className = 'date-input-group';
+            const label = document.createElement('label');
+            label.setAttribute('for', inputId);
+            label.textContent = DashboardApp.t(labelKey, fallback);
+            const input = document.createElement('input');
+            input.type = 'date';
+            input.id = inputId;
+            input.className = 'date-input';
+            group.append(label, input);
+            return group;
+        };
+
+        wrap.append(
+            buildGroup('date-start', 'date_start', 'Start:'),
+            buildGroup('date-end', 'date_end', 'End:')
+        );
+
+        const dateFilterBtn = document.createElement('button');
+        dateFilterBtn.id = 'date-filter-apply';
+        dateFilterBtn.className = 'btn btn-primary';
+        dateFilterBtn.textContent = '🔍 ' + DashboardApp.t('date_apply', 'Apply');
+        wrap.append(dateFilterBtn);
+        dateFiltersContainer.replaceChildren(wrap);
+
         dateFilterBtn.addEventListener('click', function() {
             const startDate = document.getElementById('date-start').value;
             const endDate = document.getElementById('date-end').value;

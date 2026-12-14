@@ -423,5 +423,8 @@
  "exec_tier_weak_heading": "Correspondance d’embeddings faible ({range})",
  "exec_tier_range_min": "{min} ≤ similarité < {max}",
  "exec_tier_range_above": "similarité ≥ {min}",
- "exec_tier_range_below": "similarité < {max}"
+ "exec_tier_range_below": "similarité < {max}",
+ "md_adaptive_identify_files": "Identifier les fichiers vulnérables",
+ "md_adaptive_batch_process": "Traitement par lots",
+ "md_adaptive_collect_results": "Collecte des résultats"
 }

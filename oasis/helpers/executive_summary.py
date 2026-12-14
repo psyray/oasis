@@ -204,6 +204,7 @@ def executive_similarity_highlights_rows(
     similarity_groups: Dict[str, List[ExecutiveSimilarityFindingInput]],
     *,
     max_per_tier: int = 25,
+    lang: object = None,
 ) -> List[ExecutiveSimilarityHighlightRow]:
     rows: List[ExecutiveSimilarityHighlightRow] = []
     for tier_id, _ in EXEC_SUMMARY_EMBEDDING_TIER_ORDER:
@@ -226,7 +227,8 @@ def executive_similarity_highlights_rows(
                     "vuln_type": str(finding.get("vuln_type", "")),
                     "file_path": str(finding.get("file_path", "")),
                     "similarity_score": round(safe_score, 4),
-                }
+                },
+                lang,
             )
             for finding, safe_score in scored_findings[:max_per_tier]
         )
@@ -238,9 +240,10 @@ def enrich_similarity_highlight_row_for_executive_html(
     report: Any,
     *,
     preview_context: Optional[Dict[str, Any]] = None,
+    lang: object = None,
 ) -> ExecutiveSimilarityHighlightRow:
     """Add tier tooltip and dashboard detail link to one executive highlight row."""
-    merged = _row_with_resolved_tier_metadata(dict(row))
+    merged = _row_with_resolved_tier_metadata(dict(row), lang)
     stem = _detail_report_stem_from_similarity_row(merged)
     detail_href = ""
     if stem:
@@ -263,18 +266,25 @@ def enrich_similarity_highlight_row_for_executive_html(
     return merged
 
 
-def _row_with_resolved_tier_metadata(row: Dict[str, Any]) -> ExecutiveSimilarityHighlightRow:
+def _row_with_resolved_tier_metadata(
+    row: Dict[str, Any], lang: object = None
+) -> ExecutiveSimilarityHighlightRow:
     """Ensure row exposes canonical ``tier_name`` and ``tier_description`` from ``tier_id``."""
     merged: ExecutiveSimilarityHighlightRow = dict(row)
     tid = str(merged.get("tier_id") or "").strip()
     if not tid:
         return merged
-    tier_name, tier_description = executive_tier_name_and_description_for_id(tid)
+    tier_name, tier_description = executive_tier_name_and_description_for_id(tid, lang)
     merged["tier_id"] = tid
-    if not str(merged.get("tier_name") or "").strip():
+    if tier_name != tid:
+        # Known tier id: report language wins over payload text.
         merged["tier_name"] = tier_name
-    if not str(merged.get("tier_description") or "").strip():
         merged["tier_description"] = tier_description
+    else:
+        if not str(merged.get("tier_name") or "").strip():
+            merged["tier_name"] = tier_name
+        if not str(merged.get("tier_description") or "").strip():
+            merged["tier_description"] = tier_description
     return merged
 
 
@@ -344,6 +354,7 @@ def build_similarity_rows_for_executive_html(
     report: Any,
     *,
     preview_context: Optional[Dict[str, Any]] = None,
+    lang: object = None,
 ) -> List[ExecutiveSimilarityHighlightRow]:
     raw = payload.get("similarity_highlights")
     if not isinstance(raw, list):
@@ -354,9 +365,10 @@ def build_similarity_rows_for_executive_html(
             continue
         rows.append(
             enrich_similarity_highlight_row_for_executive_html(
-                _row_with_resolved_tier_metadata(row),
+                row,
                 report,
                 preview_context=preview_context,
+                lang=lang,
             )
         )
     return rows
@@ -383,6 +395,10 @@ def _normalize_tier_definitions(
             if localized_name != tier_id:
                 tier_name = localized_name
                 tier_desc = localized_desc
+            else:
+                # Unknown tier id: keep any provided text and backfill missing fields.
+                tier_name = tier_name or tier_id
+                tier_desc = tier_desc or tier_id
         normalized.append(
             {
                 "id": tier_id,
@@ -486,6 +502,7 @@ def build_executive_summary_html_view_model(
         payload,
         report,
         preview_context=preview_context,
+        lang=lang,
     )
     overview = _normalize_overview_input(payload, vulnerability_summary_items)
     overview = _backfill_overview_from_highlights(overview, similarity_rows)

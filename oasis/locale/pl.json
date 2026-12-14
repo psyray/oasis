@@ -423,5 +423,8 @@
  "exec_tier_weak_heading": "Słabe dopasowanie embeddingów ({range})",
  "exec_tier_range_min": "{min} ≤ podobieństwo < {max}",
  "exec_tier_range_above": "podobieństwo ≥ {min}",
- "exec_tier_range_below": "podobieństwo < {max}"
+ "exec_tier_range_below": "podobieństwo < {max}",
+ "md_adaptive_identify_files": "Zidentyfikuj podatne pliki",
+ "md_adaptive_batch_process": "Przetwarzanie wsadowe",
+ "md_adaptive_collect_results": "Zbieranie wyników"
 }

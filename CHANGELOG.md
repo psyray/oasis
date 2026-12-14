@@ -8,7 +8,7 @@
 
 ### 🐛 Fixed
 
-- 🧩 **i18n completeness (follow-up to #63)**: localized dashboard/login header titles, date-filter labels, stats cards, theme-toggle labels, executive-summary tier names/headings, tier-count labels, scan-progress block and phase labels, source-line notes, and report error messages (#64).
+- 🧩 **i18n completeness (follow-up to #63)**: localized dashboard/login header titles, date-filter labels, stats cards, theme-toggle labels, executive-summary tier names/headings and similarity-highlight labels, tier-count labels, scan-progress block, pipeline phase labels, legacy adaptive sub-phases, source-line notes, and report error messages (#64).
 
 ## 🚀 [0.7.0] - 2026-09-09
 

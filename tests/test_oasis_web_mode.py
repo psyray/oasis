@@ -151,19 +151,40 @@ class TestDashboardUiLanguage(unittest.TestCase):
         self.assertIn(f'<h1 class="title">{t("login_header", "fr")}</h1>', html)
 
     def test_date_filter_labels_localized_in_dashboard_html(self):
+        import re
+
         from oasis.helpers.ui_i18n import t
 
         client, _ = self._make_client()
         html = client.get("/?lang=pl").get_data(as_text=True)
-        for key in ("date_start", "date_end", "date_apply"):
-            self.assertIn(t(key, "pl"), html)
+        start = re.search(r'<label for="date-start">([^<]*)</label>', html)
+        end = re.search(r'<label for="date-end">([^<]*)</label>', html)
+        apply = re.search(
+            r'<button id="date-filter-apply" class="btn btn-primary">🔍 ([^<]*)</button>',
+            html,
+        )
+        self.assertIsNotNone(start)
+        self.assertIsNotNone(end)
+        self.assertIsNotNone(apply)
+        self.assertEqual(start.group(1).strip(), t("date_start", "pl"))
+        self.assertEqual(end.group(1).strip(), t("date_end", "pl"))
+        self.assertEqual(apply.group(1).strip(), t("date_apply", "pl"))
 
     def test_theme_toggle_strings_localized(self):
+        import json
+        import re
+
         from oasis.helpers.ui_i18n import t
 
         client, _ = self._make_client()
         html = client.get("/?lang=fr").get_data(as_text=True)
-        self.assertIn(t("theme_switch_dark", "fr"), html)
+        dark = re.search(r'dark:\s*("(?:[^"\\]|\\.)*")', html)
+        switch_dark = re.search(r'switchDark:\s*("(?:[^"\\]|\\.)*")', html)
+        self.assertIsNotNone(dark)
+        self.assertIsNotNone(switch_dark)
+        self.assertEqual(json.loads(dark.group(1)), t("theme_dark", "fr"))
+        self.assertEqual(json.loads(switch_dark.group(1)), t("theme_switch_dark", "fr"))
+        self.assertIn("themeUi.switchDark", html)
 
     def test_dashboard_sets_ui_lang_cookie(self):
         client, _ = self._make_client()

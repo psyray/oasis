@@ -1079,7 +1079,9 @@ class Report:
             "guidance_id": self._executive_guidance_id(),
             "guidance_markdown": self._executive_guidance_markdown(),
             "tier_definitions": executive_tier_definitions_payload(self._report_lang()),
-            "similarity_highlights": executive_similarity_highlights_rows(similarity_groups),
+            "similarity_highlights": executive_similarity_highlights_rows(
+                similarity_groups, lang=self._report_lang()
+            ),
         }
 
     def _executive_guidance_id(self) -> str:

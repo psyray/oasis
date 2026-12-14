@@ -76,6 +76,12 @@ PHASE_STATUS_MARKDOWN_KEYS: dict[str, str] = {
     PhaseRowStatus.COMPLETE.value: "md_phase_status_complete",
 }
 
+ADAPTIVE_SUBPHASE_LABEL_MARKDOWN_KEYS: dict[str, str] = {
+    "identify_files": "md_adaptive_identify_files",
+    "batch_process": "md_adaptive_batch_process",
+    "collect_results": "md_adaptive_collect_results",
+}
+
 SCAN_PROGRESS_EXTENDED_KEYS = frozenset(
     {
         "updated_at",
@@ -557,9 +563,13 @@ def append_adaptive_subphases_markdown(
     for sub_id, sub in adaptive_subphases.items():
         if not isinstance(sub, dict):
             continue
-        slabel = str(sub.get("label") or sub_id)
+        raw_label = str(sub.get("label") or "") or str(sub_id)
+        label_key = ADAPTIVE_SUBPHASE_LABEL_MARKDOWN_KEYS.get(str(sub_id))
+        slabel = _ui_t(label_key, lang, raw_label) if label_key else raw_label
         sc, stot = phase_row_counts(sub)
-        sst = str(sub.get("status") or "")
+        raw_status = str(sub.get("status") or "")
+        status_key = PHASE_STATUS_MARKDOWN_KEYS.get(raw_status)
+        sst = _ui_t(status_key, lang, raw_status) if status_key else raw_status
         report.append(f"- {slabel}: {sst} ({sc}/{stot})")
 
 

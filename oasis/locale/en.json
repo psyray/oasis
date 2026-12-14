@@ -423,5 +423,8 @@
  "exec_tier_weak_heading": "Weak embedding match ({range})",
  "exec_tier_range_min": "{min} ≤ similarity < {max}",
  "exec_tier_range_above": "similarity ≥ {min}",
- "exec_tier_range_below": "similarity < {max}"
+ "exec_tier_range_below": "similarity < {max}",
+ "md_adaptive_identify_files": "Identify vulnerable files",
+ "md_adaptive_batch_process": "Batch processing",
+ "md_adaptive_collect_results": "Collect results"
 }
