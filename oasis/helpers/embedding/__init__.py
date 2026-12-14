@@ -13,13 +13,27 @@ from typing import Any, Callable, Iterable, Optional, Sequence, Union
 
 from oasis.config import DEFAULT_ARGS
 
-from ...tools import parse_input
+from ...tools import parse_input, sanitize_name
 
 logger = logging.getLogger(__name__)
 
 
 class EmbedModelValueError(ValueError):
     """Invalid embed-model string or iterable (for programmatic callers; not argparse-specific)."""
+
+
+# --- Embedding cache naming ---------------------------------------------------------
+
+def embedding_cache_filename(path_id: str, model: str, chunk_size: Any) -> str:
+    """Cache filename including the chunk size, so detection changes invalidate it."""
+    chunk_tag = str(chunk_size) if isinstance(chunk_size, int) and chunk_size > 0 else "auto"
+    return f"{path_id}_{sanitize_name(model)}_c{chunk_tag}.cache"
+
+
+def embedding_cache_globs(path_id: str, model: str) -> tuple[str, str]:
+    """Legacy and chunk-tagged cache globs for one input/model pair."""
+    base = f"{path_id}_{sanitize_name(model)}"
+    return f"{base}.cache", f"{base}_c*.cache"
 
 
 # --- Embed model normalization (CLI / runtime) --------------------------------------

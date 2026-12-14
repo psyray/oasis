@@ -5,9 +5,11 @@
 - 🌐 **UI i18n framework**: interface strings live in `oasis/locale/*.json` (one flat file per language, English fallback). The dashboard language is chosen with `?lang=`, the header selector, `--ui-lang` or `OASIS_UI_LANG`; CLI help follows `OASIS_UI_LANG`. Adding a language is copying `en.json` and translating the values, see `oasis/locale/README.md`.
 - 🇵🇱 **Polish language support**: reports with `-l pl` (LLM responses, headings, table labels, Markdown/HTML), dashboard, assistant panel and CLI help. In Polish the product presents itself as **Otwarty Automatyczny System Identyfikacji Słabości**.
 - 🇫🇷 **French language support — en hommage à l'auteur / w hołdzie twórcy**: dashboard, reports, assistant panel and CLI help. In French the product presents itself as **Outil d'Analyse et de Surveillance Intelligente de la Sécurité** (O.A.S.I.S.).
+- 🧠 **Automatic model context detection for OpenAI-compatible servers**: context windows are discovered per model from LiteLLM `/model/info` and `/model_group/info` (`max_input_tokens`), LM Studio `/api/v0/models`, llama.cpp `/props` and vLLM model cards, with `OASIS_MODEL_CTX_TOKENS` (`model=tokens` CSV) overrides and `OASIS_OPENAI_CTX_TOKENS` as the global fallback. Chat model contexts are logged at startup and embedding-only models are rejected for `-m`/`-sm`.
 
 ### 🐛 Fixed
 
+- 🧮 **Embedding context no longer conflates tokens and characters**: automatic chunk sizing converts context tokens to characters (`OASIS_EMBED_CHARS_PER_TOKEN`, `OASIS_EMBED_CTX_USAGE`, `OASIS_EMBEDDING_MAX_CHUNK_CHARS`, default 4096 characters), so large embedding contexts such as bge-m3's 8192 tokens are no longer capped to a token-sized character count; the embedding cache filename includes the chunk size so detection changes invalidate stale vectors.
 - 🧩 **i18n completeness (follow-up to #63)**: localized dashboard/login header titles, date-filter labels, stats cards, theme-toggle labels, executive-summary tier names/headings and similarity-highlight labels, tier-count labels, scan-progress block, pipeline phase labels, legacy adaptive sub-phases, source-line notes, and report error messages (#64).
 
 ## 🚀 [0.7.0] - 2026-09-09

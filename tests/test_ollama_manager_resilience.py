@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from oasis import config
 from oasis.config import MAX_CHUNK_SIZE
 from oasis.ollama_manager import OllamaManager
 
@@ -207,7 +208,8 @@ class TestModelInfoNumCtx(unittest.TestCase):
         mgr._get_model_info = MagicMock(
             return_value={"parameters": {"num_ctx": 1000}}
         )
-        self.assertEqual(mgr._detect_optimal_chunk_size("embed"), int(1000 * 0.9))
+        # 1000 tokens * 0.9 usage * 3.5 chars/token
+        self.assertEqual(mgr._detect_optimal_chunk_size("embed"), 3150)
 
     def test_detect_optimal_chunk_size_uses_modelinfo_without_parameters(self):
         mgr = OllamaManager(api_url="http://127.0.0.1:11434")
@@ -215,7 +217,8 @@ class TestModelInfoNumCtx(unittest.TestCase):
         mgr._get_model_info = MagicMock(
             return_value={"modelinfo": {"embed.context_length": 10000}}
         )
-        self.assertEqual(mgr._detect_optimal_chunk_size("embed"), int(10000 * 0.9))
+        # 31500 characters is capped to the 4096-character default cap.
+        self.assertEqual(mgr._detect_optimal_chunk_size("embed"), 4096)
 
 
 class TestDetectChunkSizePrefersRuntimePs(unittest.TestCase):
@@ -229,9 +232,12 @@ class TestDetectChunkSizePrefersRuntimePs(unittest.TestCase):
         mgr._get_model_info = MagicMock(
             return_value={"parameters": {"num_ctx": 8192}}
         )
-        self.assertEqual(
-            mgr._detect_optimal_chunk_size("nomic-embed-text"), int(2048 * 0.9)
-        )
+        # ps 2048 wins over metadata 8192; 2048 * 0.9 * 3.5 = 6451.
+        # Raise the cap in this test so the precedence stays observable.
+        with patch.object(config, "EMBEDDING_MAX_CHUNK_CHARS", 32768):
+            self.assertEqual(
+                mgr._detect_optimal_chunk_size("nomic-embed-text"), 6451
+            )
 
     def test_metadata_fallback_when_model_not_loaded(self):
         mgr = OllamaManager(api_url="http://127.0.0.1:11434")
@@ -239,8 +245,9 @@ class TestDetectChunkSizePrefersRuntimePs(unittest.TestCase):
         mgr._get_model_info = MagicMock(
             return_value={"parameters": {"num_ctx": 8192}}
         )
+        # 8192 tokens would yield 25804 characters, capped to 4096.
         self.assertEqual(
-            mgr._detect_optimal_chunk_size("nomic-embed-text"), int(8192 * 0.9)
+            mgr._detect_optimal_chunk_size("nomic-embed-text"), 4096
         )
 
     def test_default_chunk_size_when_no_context_source(self):

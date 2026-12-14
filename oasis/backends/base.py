@@ -30,6 +30,7 @@ from ..config import (
     MODEL_EMOJIS,
     OLLAMA_SLOW_CALL_WARNING_SEC,
 )
+from ..helpers.model_context import embedding_chunk_chars
 from ..helpers.ollama_timing import (
     estimate_ollama_payload_chars,
     options_timeout_ms,
@@ -683,16 +684,22 @@ class ModelBackend:
         "parameters": "Modelfile num_ctx",
         "modelinfo": "GGUF context_length",
         "env": "configured environment",
+        "declared": "OASIS_MODEL_CTX_TOKENS",
+        "litellm model_info": "LiteLLM /model/info",
+        "litellm model_group": "LiteLLM /model_group/info",
+        "lmstudio": "LM Studio /api/v0/models",
+        "llamacpp": "llama.cpp /props",
+        "vllm": "vLLM /v1/models",
     }
 
     def _detect_optimal_chunk_size(self, model: str):
         tokens, source = self.get_effective_context_token_count_with_source(model)
         logger.debug(f"Resolved effective context tokens: {tokens} (source={source or 'none'})")
         if tokens is not None and tokens > 0:
-            chunk_size = int(tokens * 0.9)
+            chunk_size = embedding_chunk_chars(tokens)
             label = self._CHUNK_SIZE_SOURCE_LABELS.get(source, source or "unknown source")
             logger.info(f"Model {model} context ({label}, tokens): {tokens}")
-            logger.info(f"🔄 Using chunk size: {chunk_size}")
+            logger.info(f"🔄 Using chunk size: {chunk_size} characters")
             return chunk_size
 
         logger.warning(f"Could not detect context length for {model}, using default size: {MAX_CHUNK_SIZE}")

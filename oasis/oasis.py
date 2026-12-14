@@ -5,15 +5,15 @@ import sys
 from pathlib import Path
 import time
 import traceback
-from typing import List, Optional, Union
+from typing import Callable, List, Optional, Union, cast
 from copy import deepcopy
 
 
 # Import from configuration
 from .config import (
     DEFAULT_ARGS,
-    EMBEDDING_DETECTED_CHUNK_SIZE_MAX,
     EMBEDDING_DETECTED_CHUNK_SIZE_MIN,
+    EMBEDDING_MAX_CHUNK_CHARS,
     LANGUAGES,
     LLM_PROVIDER_CHOICES,
     MAX_CHUNK_SIZE,
@@ -187,19 +187,24 @@ class OasisScanner:
             )
             return effective_fallback_chunk_size
 
-        if not (
-            EMBEDDING_DETECTED_CHUNK_SIZE_MIN
-            <= detected_chunk_size
-            <= EMBEDDING_DETECTED_CHUNK_SIZE_MAX
-        ):
+        if detected_chunk_size < EMBEDDING_DETECTED_CHUNK_SIZE_MIN:
             self._log_chunk_size_fallback(
                 embed_model,
                 configured_chunk_size,
                 effective_fallback_chunk_size,
-                f"outside range [{EMBEDDING_DETECTED_CHUNK_SIZE_MIN}, {EMBEDDING_DETECTED_CHUNK_SIZE_MAX}]",
+                f"below minimum {EMBEDDING_DETECTED_CHUNK_SIZE_MIN}",
                 detected_chunk_size=detected_chunk_size,
             )
             return effective_fallback_chunk_size
+
+        if detected_chunk_size > EMBEDDING_MAX_CHUNK_CHARS:
+            logger.debug(
+                "Clamping detected chunk size for %s from %s to %s characters",
+                embed_model,
+                detected_chunk_size,
+                EMBEDDING_MAX_CHUNK_CHARS,
+            )
+            return EMBEDDING_MAX_CHUNK_CHARS
 
         return detected_chunk_size
 
@@ -216,6 +221,45 @@ class OasisScanner:
             embed_model,
             configured_chunk_size=configured_chunk_size,
         )
+
+    def _log_chat_model_contexts(self, models: list) -> bool:
+        """Log resolved chat-model contexts and reject embedding-only models early."""
+        for model in dict.fromkeys(m for m in models if m):
+            get_mode = getattr(self.ollama_manager, "get_model_mode", None)
+            if callable(get_mode):
+                try:
+                    mode = get_mode(model)
+                except (ConnectionError, RuntimeError, ValueError, OSError) as exc:
+                    logger.debug("Could not resolve model mode for %s: %s", model, exc)
+                    mode = None
+                if mode == "embedding":
+                    logger.error(
+                        "Model %r is an embedding model (mode=embedding); use it with -em, not -m/-sm.",
+                        model,
+                    )
+                    return False
+            try:
+                resolver = getattr(
+                    self.ollama_manager, "get_effective_context_token_count_with_source", None
+                )
+                if not callable(resolver):
+                    return True
+                resolve_context = cast(
+                    Callable[[str], tuple[Optional[int], str]], resolver
+                )
+                tokens, source = resolve_context(model)
+            except (ConnectionError, RuntimeError, ValueError, OSError) as exc:
+                logger.warning(
+                    "Could not detect context length for chat model %s: %s", model, exc
+                )
+                continue
+            if tokens:
+                logger.info(
+                    "Model %s context (%s, tokens): %s", model, source or "unknown", tokens
+                )
+            else:
+                logger.warning("Could not detect context length for chat model %s", model)
+        return True
 
     @staticmethod
     def _parse_output_formats_list(raw: str) -> list:
@@ -1271,6 +1315,11 @@ class OasisScanner:
         cli_emit_section_banner(
             logger, "🤖", "LLM selection", "scan model, deep model(s), thinking flags"
         )
+
+        if not self._log_chat_model_contexts(
+            [scan_model_name, *main_models, getattr(self.args, "report_model", None)]
+        ):
+            return 1
 
         # Log model selection information
         display_scan_model = self.ollama_manager.get_model_display_name(scan_model_name)

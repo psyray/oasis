@@ -2,7 +2,6 @@ import argparse
 import hashlib
 import json
 import math
-import time
 from pathlib import Path
 import pickle
 from datetime import datetime
@@ -21,22 +20,27 @@ from .config import (
 )
 
 # Substrings used to detect context-length / token-limit errors from provider messages.
-# Centralizing these makes it easier to update if Ollama or models change wording.
-_OLLAMA_CONTEXT_ERROR_FRAGMENTS = (
+# Kept broad because Ollama, vLLM and LiteLLM word the same failure differently.
+_CONTEXT_LENGTH_ERROR_FRAGMENTS = (
     "context length",
+    "context window",
+    "maximum context length",
+    "maximum length",
     "too many tokens",
+    "token limit",
     "input length exceeds the context length",
+    "input is too long",
 )
 
 # Import from other modules
 from .backends import create_embed_model_manager, ModelBackend
-from .ollama_manager import OllamaManager
 from .schemas.function_extract import FunctionExtractResponse
-from .tools import create_cache_dir, logger, chunk_content, sanitize_name, open_file
+from .tools import create_cache_dir, logger, chunk_content, open_file
 from pydantic import ValidationError
 
 from .helpers.embedding import EMBEDDING_PROGRESS_MIN_INTERVAL_SEC, EmbeddingProgressThrottle
 from .helpers.embedding import resolve_embed_models, resolve_valid_embedding_input_files
+from .helpers.embedding import embedding_cache_filename, embedding_cache_globs
 
 
 class EmbeddingManager:
@@ -120,7 +124,10 @@ class EmbeddingManager:
         # Create cache directory
         cache_dir = create_cache_dir(self.input_path, project_name=self.project_name)
         path_id = hashlib.sha1(str(self.input_path).encode("utf-8")).hexdigest()[:16]
-        self.cache_file = cache_dir / f"{path_id}_{sanitize_name(self.embedding_model)}.cache"
+        self._cache_path_id = path_id
+        self.cache_file = cache_dir / embedding_cache_filename(
+            path_id, self.embedding_model, self.chunk_size
+        )
         logger.debug(f"Cache file: {self.cache_file}")
         
         # Clear cache if requested
@@ -502,9 +509,18 @@ class EmbeddingManager:
         try:
             if self.cache_file is None:
                 logger.warning("Cache file path not set, cannot clear cache file")
-            elif self.cache_file.exists():
-                self.cache_file.unlink()  # Delete the cache file
-                logger.info(f"Cache file {self.cache_file} deleted successfully")
+            else:
+                legacy_glob, chunked_glob = embedding_cache_globs(
+                    getattr(self, "_cache_path_id", ""), self.embedding_model
+                )
+                cache_dir = self.cache_file.parent
+                removed = 0
+                for pattern in (legacy_glob, chunked_glob):
+                    for path in cache_dir.glob(pattern):
+                        path.unlink()
+                        removed += 1
+                if removed:
+                    logger.info(f"Deleted {removed} embedding cache file(s) for {self.embedding_model}")
             
             self.code_base = {}  # Clear memory cache anyway
             logger.debug("Memory cache cleared")
@@ -1097,7 +1113,7 @@ def _is_context_length_error(error: Exception) -> bool:
     break detection silently than a single exact phrase.
     """
     message = str(error).lower()
-    return any(fragment in message for fragment in _OLLAMA_CONTEXT_ERROR_FRAGMENTS)
+    return any(fragment in message for fragment in _CONTEXT_LENGTH_ERROR_FRAGMENTS)
 
 
 def _single_embedding(ollama_client: Any, *, model: str, prompt: str) -> Optional[List[float]]:

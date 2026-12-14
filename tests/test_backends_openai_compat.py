@@ -26,6 +26,18 @@ def _resp(status: int, payload, request: httpx.Request) -> httpx.Response:
     return httpx.Response(status, json=payload, request=request)
 
 
+def _manager_with_handler(handler) -> OpenAICompatManager:
+    return OpenAICompatManager(
+        api_base="http://llm.test/v1", transport=_json_route(handler)
+    )
+
+
+def _offline_handler(request: httpx.Request):
+    if request.url.path == "/v1/models":
+        return 200, {"data": []}
+    return 404, {"error": "not found"}
+
+
 def _client_with_routes(chat_handler=None, models_payload=None, embeddings_handler=None):
     models_payload = models_payload if models_payload is not None else {
         "data": [
@@ -527,27 +539,35 @@ class TestOpenAICompatModels(unittest.TestCase):
 
 class TestOpenAICompatContext(unittest.TestCase):
     def test_context_tokens_from_config_env(self):
-        manager = OpenAICompatManager(api_base="http://llm.test/v1")
+        manager = _manager_with_handler(_offline_handler)
         with patch.object(config, "OPENAI_CTX_TOKENS", 32768):
             tokens, source = manager.get_effective_context_token_count_with_source("m")
         self.assertEqual(tokens, 32768)
         self.assertEqual(source, "env")
 
     def test_context_tokens_unset_returns_none(self):
-        manager = OpenAICompatManager(api_base="http://llm.test/v1")
+        manager = _manager_with_handler(_offline_handler)
         tokens, source = manager.get_effective_context_token_count_with_source("m")
         self.assertIsNone(tokens)
         self.assertEqual(source, "")
 
-    def test_detect_optimal_chunk_size_uses_env_context(self):
-        manager = OpenAICompatManager(api_base="http://llm.test/v1")
+    def test_detect_optimal_chunk_size_default_cap(self):
+        manager = _manager_with_handler(_offline_handler)
         with patch.object(config, "OPENAI_CTX_TOKENS", 8192):
-            self.assertEqual(manager.detect_optimal_chunk_size("m"), int(8192 * 0.9))
+            self.assertEqual(manager.detect_optimal_chunk_size("m"), 4096)
+
+    def test_detect_optimal_chunk_size_full_context_opt_in(self):
+        manager = _manager_with_handler(_offline_handler)
+        with patch.object(config, "OPENAI_CTX_TOKENS", 8192), patch.object(
+            config, "EMBEDDING_MAX_CHUNK_CHARS", 32768
+        ):
+            # 8192 * 0.9 * 3.5 chars/token
+            self.assertEqual(manager.detect_optimal_chunk_size("m"), 25804)
 
     def test_detect_optimal_chunk_size_falls_back_to_max_chunk(self):
         from oasis.config import MAX_CHUNK_SIZE
 
-        manager = OpenAICompatManager(api_base="http://llm.test/v1")
+        manager = _manager_with_handler(_offline_handler)
         self.assertEqual(manager.detect_optimal_chunk_size("m"), MAX_CHUNK_SIZE)
 
     def test_thinking_overrides_are_stored_without_transport_effect(self):
@@ -589,6 +609,171 @@ class TestOpenAICompatContext(unittest.TestCase):
         manager = OpenAICompatManager(api_base="http://llm.test/v1")
         manager.clear_model_cache("m")
         manager.invalidate_ps_cache("m")
+
+
+class TestOpenAICompatMetadata(unittest.TestCase):
+    def test_model_info_context_and_mode(self):
+        def handler(request):
+            if request.url.path == "/v1/models":
+                return 200, {"data": [{"id": "bge-m3"}, {"id": "qwen4"}]}
+            if request.url.path == "/model/info":
+                return 200, {
+                    "data": [
+                        {
+                            "model_name": "bge-m3",
+                            "model_info": {
+                                "mode": "embedding",
+                                "max_input_tokens": 8192,
+                                "max_tokens": 8192,
+                            },
+                        },
+                        {
+                            "model_name": "qwen4",
+                            "model_info": {
+                                "mode": "chat",
+                                "max_input_tokens": 520064,
+                                "max_tokens": 520064,
+                            },
+                        },
+                    ]
+                }
+            return 404, {"error": "not found"}
+
+        manager = _manager_with_handler(handler)
+        self.assertEqual(
+            manager.get_effective_context_token_count_with_source("bge-m3"),
+            (8192, "litellm model_info"),
+        )
+        self.assertEqual(
+            manager.get_effective_context_token_count_with_source("qwen4"),
+            (520064, "litellm model_info"),
+        )
+        self.assertEqual(manager.get_model_mode("bge-m3"), "embedding")
+        self.assertEqual(manager.get_model_mode("qwen4"), "chat")
+
+    def test_declared_context_wins_over_metadata(self):
+        def handler(request):
+            if request.url.path == "/v1/models":
+                return 200, {"data": [{"id": "bge-m3"}]}
+            if request.url.path == "/model/info":
+                return 200, {
+                    "data": [
+                        {
+                            "model_name": "bge-m3",
+                            "model_info": {"max_input_tokens": 8192},
+                        }
+                    ]
+                }
+            return 404, {"error": "not found"}
+
+        manager = _manager_with_handler(handler)
+        with patch.object(config, "MODEL_CTX_TOKENS", {"bge-m3": 4096}):
+            self.assertEqual(
+                manager.get_effective_context_token_count_with_source("bge-m3"),
+                (4096, "declared"),
+            )
+
+    def test_model_group_float_context_fallback(self):
+        def handler(request):
+            if request.url.path == "/v1/models":
+                return 200, {"data": [{"id": "glm"}]}
+            if request.url.path == "/model/info":
+                return 200, {"data": []}
+            if request.url.path == "/model_group/info":
+                return 200, {
+                    "data": [
+                        {
+                            "model_group": "glm",
+                            "mode": "chat",
+                            "max_input_tokens": 1048576.0,
+                        }
+                    ]
+                }
+            return 404, {"error": "not found"}
+
+        manager = _manager_with_handler(handler)
+        self.assertEqual(
+            manager.get_effective_context_token_count_with_source("glm"),
+            (1048576, "litellm model_group"),
+        )
+
+    def test_llamacpp_props_win_over_metadata(self):
+        def handler(request):
+            if request.url.path == "/v1/models":
+                return 200, {"data": [{"id": "bge-m3"}]}
+            if request.url.path == "/props":
+                return 200, {"default_generation_settings": {"n_ctx": 4096}}
+            if request.url.path == "/model/info":
+                return 200, {
+                    "data": [
+                        {
+                            "model_name": "bge-m3",
+                            "model_info": {"max_input_tokens": 8192},
+                        }
+                    ]
+                }
+            return 404, {"error": "not found"}
+
+        manager = _manager_with_handler(handler)
+        self.assertEqual(
+            manager.get_effective_context_token_count_with_source("bge-m3"),
+            (4096, "llamacpp"),
+        )
+
+    def test_lmstudio_context_fallback(self):
+        def handler(request):
+            if request.url.path == "/v1/models":
+                return 200, {"data": [{"id": "lmstudio-model"}]}
+            if request.url.path == "/model/info":
+                return 200, {"data": []}
+            if request.url.path == "/api/v0/models":
+                return 200, {
+                    "data": [{"id": "lmstudio-model", "max_context_length": 32768}]
+                }
+            return 404, {"error": "not found"}
+
+        manager = _manager_with_handler(handler)
+        self.assertEqual(
+            manager.get_effective_context_token_count_with_source("lmstudio-model"),
+            (32768, "lmstudio"),
+        )
+
+    def test_vllm_model_card_context_fallback(self):
+        def handler(request):
+            if request.url.path == "/v1/models":
+                return 200, {
+                    "data": [{"id": "vllm-model", "max_model_len": 16384}]
+                }
+            return 404, {"error": "not found"}
+
+        manager = _manager_with_handler(handler)
+        self.assertEqual(
+            manager.get_effective_context_token_count_with_source("vllm-model"),
+            (16384, "vllm"),
+        )
+
+    def test_model_info_is_fetched_once(self):
+        calls = {"model_info": 0}
+
+        def handler(request):
+            if request.url.path == "/v1/models":
+                return 200, {"data": [{"id": "bge-m3"}]}
+            if request.url.path == "/model/info":
+                calls["model_info"] += 1
+                return 200, {
+                    "data": [
+                        {
+                            "model_name": "bge-m3",
+                            "model_info": {"max_input_tokens": 8192},
+                        }
+                    ]
+                }
+            return 404, {"error": "not found"}
+
+        manager = _manager_with_handler(handler)
+        manager.get_effective_context_token_count_with_source("bge-m3")
+        manager.get_effective_context_token_count_with_source("bge-m3")
+        self.assertEqual(calls["model_info"], 1)
 
 
 if __name__ == "__main__":

@@ -706,7 +706,7 @@ class TestOllamaInitOrdering(unittest.TestCase):
             result = scanner._init_ollama()
 
         self.assertTrue(result)
-        self.assertEqual(scanner.args.chunk_size, 2048)
+        self.assertEqual(scanner.args.chunk_size, 4096)
         check_idx = fake_manager.method_calls.index(("check_connection", (), {}))
         ensure_idx = fake_manager.method_calls.index(
             ("ensure_model_available", ("qwen3-embedding:4b",), {})
