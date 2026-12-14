@@ -8,6 +8,8 @@ from typing import List, Tuple, Union
 from bs4 import BeautifulSoup
 from bs4.element import Tag
 
+from oasis.helpers.ui_i18n import t
+
 
 def _toc_icon_for_heading(label: str) -> str:
     """Emoji for TOC row, aligned with vulnerability report TOC affordances."""
@@ -60,7 +62,7 @@ def _is_nav_table_of_contents_heading(tag: Tag) -> bool:
     return "report-toc" in classes
 
 
-def _make_return_to_toc_paragraph(soup: BeautifulSoup) -> Tag:
+def _make_return_to_toc_paragraph(soup: BeautifulSoup, lang: str) -> Tag:
     """Same markup as ``_macros.html.j2`` ``render_return_to_toc``."""
     p = soup.new_tag("p", attrs={"class": "report-return-top"})
     a = soup.new_tag(
@@ -70,12 +72,12 @@ def _make_return_to_toc_paragraph(soup: BeautifulSoup) -> Tag:
             "href": "#table-of-contents",
         },
     )
-    a.string = "Return to table of contents"
+    a.string = t("report_return_toc", lang)
     p.append(a)
     return p
 
 
-def _insert_return_to_toc_links(soup: BeautifulSoup, outer: Tag) -> None:
+def _insert_return_to_toc_links(soup: BeautifulSoup, outer: Tag, lang: str) -> None:
     """Insert a return link after each content section (mirrors vulnerability report UX).
 
     Multiple headings can share the same structural boundary (e.g. several ``h3`` siblings
@@ -103,7 +105,7 @@ def _insert_return_to_toc_links(soup: BeautifulSoup, outer: Tag) -> None:
             else:
                 boundary = nh
                 break
-        para = _make_return_to_toc_paragraph(soup)
+        para = _make_return_to_toc_paragraph(soup, lang)
         if boundary is not None:
             bid = id(boundary)
             if bid in used_boundary_ids:
@@ -117,7 +119,7 @@ def _insert_return_to_toc_links(soup: BeautifulSoup, outer: Tag) -> None:
             outer.append(para)
 
 
-def augment_executive_markdown_preview_html(inner_html: str) -> str:
+def augment_executive_markdown_preview_html(inner_html: str, lang: str = "en") -> str:
     """
     Wrap executive markdown preview and inject a compact TOC with stable section anchors,
     plus ``report-return-top`` links after each section (same pattern as vulnerability HTML).
@@ -153,12 +155,12 @@ def augment_executive_markdown_preview_html(inner_html: str) -> str:
 
     nav = out.new_tag("nav")
     nav["class"] = "report-toc executive-preview-toc"
-    nav["aria-label"] = "Table of contents"
+    nav["aria-label"] = t("report_toc", lang)
 
     title = out.new_tag("h2")
     title["id"] = "table-of-contents"
     title["class"] = "report-toc-title"
-    title.string = "Table of contents"
+    title.string = t("report_toc", lang)
 
     ul = out.new_tag("ul")
     ul["class"] = "report-toc-list"
@@ -192,7 +194,7 @@ def augment_executive_markdown_preview_html(inner_html: str) -> str:
             if getattr(child, "name", None) or str(child).strip():
                 outer.append(child)
 
-    _insert_return_to_toc_links(out, outer)
+    _insert_return_to_toc_links(out, outer, lang)
 
     out.append(outer)
     return str(out)

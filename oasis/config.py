@@ -541,6 +541,11 @@ LANGUAGES = {
         'name': '日本語',
         'english_name': 'Japanese',
         'emoji': '🇯🇵'
+    },
+    'pl': {
+        'name': 'Polski',
+        'english_name': 'Polish',
+        'emoji': '🇵🇱'
     }
 }
 

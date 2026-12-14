@@ -1854,7 +1854,7 @@ FINDINGS SUMMARY (valid JSON envelope; ``truncated_for_llm_prompt_budget`` may b
             return None
 
         combined_analysis = "\n\n<div class=\"page-break\"></div>\n\n".join(
-            chunk_analysis_to_markdown(c, idx) for idx, c in enumerate(analyses)
+            chunk_analysis_to_markdown(c, idx, getattr(self, "language_code", "en")) for idx, c in enumerate(analyses)
         )
 
         return {

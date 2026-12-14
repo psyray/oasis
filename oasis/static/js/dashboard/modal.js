@@ -371,7 +371,7 @@ DashboardApp.openReport = function(path, format, options) {
                 DashboardApp._appendTextMessage(
                     modalContent,
                     'error-message',
-                    `Error loading report content: ${errorMessage}`
+                    `${DashboardApp.t('error_loading_report', 'Error loading report content: ')}${errorMessage}`
                 );
                 DashboardApp._finalizeReportModalView(opts.restoreScrollTop);
             });
@@ -410,7 +410,7 @@ DashboardApp.openReport = function(path, format, options) {
         DashboardApp._appendTextMessage(
             modalContent,
             'error-message',
-            `Error loading report content: ${errorMessage}`
+            `${DashboardApp.t('error_loading_report', 'Error loading report content: ')}${errorMessage}`
         );
         DashboardApp._finalizeReportModalView(opts.restoreScrollTop);
     };
@@ -509,7 +509,7 @@ DashboardApp.openReport = function(path, format, options) {
                 DashboardApp._appendTextMessage(
                     modalContent,
                     'error-message',
-                    `Error loading HTML content: ${errorMessage}`
+                    `${DashboardApp.t('error_loading_html', 'Error loading HTML content: ')}${errorMessage}`
                 );
                 DashboardApp._finalizeReportModalView(opts.restoreScrollTop);
             });
