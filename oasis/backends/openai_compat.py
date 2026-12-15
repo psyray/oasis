@@ -70,11 +70,12 @@ _CONTEXT_CACHE_ERROR_TTL_SEC = 30
 
 
 def _payload_rows(payload: Any) -> List[Dict[str, Any]]:
-    """Return the ``data`` list of a JSON payload, keeping only object rows."""
+    """Return the row list of a JSON payload, keeping only object rows."""
     if isinstance(payload, dict):
-        rows = payload.get("data")
-        if isinstance(rows, list):
-            return [row for row in rows if isinstance(row, dict)]
+        for key in ("data", "models"):
+            rows = payload.get(key)
+            if isinstance(rows, list):
+                return [row for row in rows if isinstance(row, dict)]
     return []
 
 
@@ -92,12 +93,21 @@ def _lookup_mapping(mapping: Dict[str, Any], model: str) -> Any:
 
 
 def _context_from_info(info: Any) -> Optional[int]:
-    """Context tokens from a LiteLLM/LM Studio metadata object."""
+    """Input context tokens from server metadata.
+
+    ``max_input_tokens`` is the explicit input window. ``max_tokens`` is only
+    trusted for embedding models, because chat servers commonly use it for the
+    output limit.
+    """
     if not isinstance(info, dict):
         return None
-    return coerce_positive_int(info.get("max_input_tokens")) or coerce_positive_int(
-        info.get("max_tokens")
-    )
+    tokens = coerce_positive_int(info.get("max_input_tokens"))
+    if tokens:
+        return tokens
+    mode = info.get("mode")
+    if isinstance(mode, str) and mode.strip().lower() in ("embedding", "embeddings"):
+        return coerce_positive_int(info.get("max_tokens"))
+    return None
 
 
 def _n_ctx_from_props(props: Any) -> Optional[int]:
@@ -661,7 +671,7 @@ class OpenAICompatManager(ModelBackend):
         payload = self.get_client().lmstudio_models()
         mapping: Dict[str, Any] = {}
         for row in _payload_rows(payload):
-            name = row.get("id")
+            name = row.get("id") or row.get("key")
             if isinstance(name, str) and name.strip():
                 mapping[name.strip()] = row
         return mapping
@@ -693,6 +703,19 @@ class OpenAICompatManager(ModelBackend):
                 mode = entry.get("mode")
                 if isinstance(mode, str) and mode.strip():
                     return mode.strip().lower()
+        lmstudio = self._cached_context_probe("lmstudio", self._load_lmstudio_map) or {}
+        row = _lookup_mapping(lmstudio, model)
+        if isinstance(row, dict):
+            for key in ("type", "mode"):
+                raw_mode = row.get(key)
+                if not isinstance(raw_mode, str) or not raw_mode.strip():
+                    continue
+                mode = raw_mode.strip().lower()
+                if mode in ("embedding", "embeddings"):
+                    return "embedding"
+                if mode in ("llm", "chat", "completion", "vlm"):
+                    return "chat"
+                return mode
         return None
 
     def get_effective_context_token_count_with_source(
@@ -718,12 +741,9 @@ class OpenAICompatManager(ModelBackend):
             return tokens, "litellm model_info"
 
         group = self._model_group_entry(model)
-        if isinstance(group, dict):
-            tokens = coerce_positive_int(group.get("max_input_tokens")) or coerce_positive_int(
-                group.get("max_tokens")
-            )
-            if tokens:
-                return tokens, "litellm model_group"
+        tokens = _context_from_info(group)
+        if tokens:
+            return tokens, "litellm model_group"
 
         lmstudio = self._cached_context_probe("lmstudio", self._load_lmstudio_map) or {}
         row = _lookup_mapping(lmstudio, model)

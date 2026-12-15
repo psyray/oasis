@@ -654,6 +654,10 @@ class ModelBackend:
         """
         return None
 
+    def get_model_mode(self, model: str) -> Optional[str]:
+        """Server-declared modality (``chat`` / ``embedding``), when available."""
+        return None
+
     def get_effective_context_token_count_with_source(
         self, model: str
     ) -> Tuple[Optional[int], str]:

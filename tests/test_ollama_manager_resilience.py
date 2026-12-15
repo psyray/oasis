@@ -257,6 +257,25 @@ class TestDetectChunkSizePrefersRuntimePs(unittest.TestCase):
         self.assertEqual(mgr._detect_optimal_chunk_size("m"), MAX_CHUNK_SIZE)
 
 
+class TestOllamaModelMode(unittest.TestCase):
+    @staticmethod
+    def _manager(capabilities):
+        mgr = OllamaManager(api_url="http://127.0.0.1:11434")
+        mgr._get_model_info = MagicMock(return_value={"capabilities": capabilities})
+        return mgr
+
+    def test_embedding_capability(self):
+        self.assertEqual(self._manager(["embedding"]).get_model_mode("e"), "embedding")
+
+    def test_chat_capability(self):
+        self.assertEqual(
+            self._manager(["completion", "tools"]).get_model_mode("c"), "chat"
+        )
+
+    def test_missing_capabilities(self):
+        self.assertIsNone(self._manager([]).get_model_mode("m"))
+
+
 class TestModelAvailabilityNormalization(unittest.TestCase):
     def test_is_model_present_locally_matches_latest_alias(self):
         self.assertTrue(

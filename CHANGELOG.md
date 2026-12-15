@@ -9,6 +9,7 @@
 
 ### 🐛 Fixed
 
+- 🗂️ **Assistant RAG cache resolution**: the dashboard assistant resolves chunk-size-tagged embedding caches, so RAG keeps its code context after automatic chunk sizing.
 - 🧮 **Embedding context no longer conflates tokens and characters**: automatic chunk sizing converts context tokens to characters (`OASIS_EMBED_CHARS_PER_TOKEN`, `OASIS_EMBED_CTX_USAGE`, `OASIS_EMBEDDING_MAX_CHUNK_CHARS`, default 4096 characters), so large embedding contexts such as bge-m3's 8192 tokens are no longer capped to a token-sized character count; the embedding cache filename includes the chunk size so detection changes invalidate stale vectors.
 - 🧩 **i18n completeness (follow-up to #63)**: localized dashboard/login header titles, date-filter labels, stats cards, theme-toggle labels, executive-summary tier names/headings and similarity-highlight labels, tier-count labels, scan-progress block, pipeline phase labels, legacy adaptive sub-phases, source-line notes, and report error messages (#64).
 

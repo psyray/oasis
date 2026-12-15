@@ -752,6 +752,66 @@ class TestOpenAICompatMetadata(unittest.TestCase):
             (16384, "vllm"),
         )
 
+    def test_lmstudio_models_key_and_type(self):
+        def handler(request):
+            if request.url.path == "/v1/models":
+                return 200, {"data": [{"id": "lmstudio-embed"}]}
+            if request.url.path == "/model/info":
+                return 200, {"data": []}
+            if request.url.path == "/api/v0/models":
+                return 200, {
+                    "models": [
+                        {
+                            "key": "lmstudio-embed",
+                            "type": "embedding",
+                            "max_context_length": 32768,
+                        }
+                    ]
+                }
+            return 404, {"error": "not found"}
+
+        manager = _manager_with_handler(handler)
+        self.assertEqual(
+            manager.get_effective_context_token_count_with_source("lmstudio-embed"),
+            (32768, "lmstudio"),
+        )
+        self.assertEqual(manager.get_model_mode("lmstudio-embed"), "embedding")
+
+    def test_max_tokens_only_is_not_chat_context(self):
+        def handler(request):
+            if request.url.path == "/v1/models":
+                return 200, {
+                    "data": [{"id": "chat-model"}, {"id": "embed-model"}]
+                }
+            if request.url.path == "/model/info":
+                return 200, {
+                    "data": [
+                        {
+                            "model_name": "chat-model",
+                            "model_info": {"mode": "chat", "max_tokens": 4096},
+                        },
+                        {
+                            "model_name": "embed-model",
+                            "model_info": {
+                                "mode": "embedding",
+                                "max_tokens": 8192,
+                            },
+                        },
+                    ]
+                }
+            return 404, {"error": "not found"}
+
+        manager = _manager_with_handler(handler)
+        with patch.object(config, "OPENAI_CTX_TOKENS", 0):
+            self.assertEqual(
+                manager.get_effective_context_token_count_with_source("chat-model"),
+                (None, ""),
+            )
+        self.assertEqual(
+            manager.get_effective_context_token_count_with_source("embed-model"),
+            (8192, "litellm model_info"),
+        )
+
     def test_model_info_is_fetched_once(self):
         calls = {"model_info": 0}
 

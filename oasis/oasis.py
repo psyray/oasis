@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 import time
 import traceback
-from typing import Callable, List, Optional, Union, cast
+from typing import List, Optional, Union, cast
 from copy import deepcopy
 
 
@@ -32,7 +32,7 @@ from .helpers.ui_i18n import (
     t as ui_t,
 )
 from .tools import generate_timestamp, setup_logging, logger, display_logo, get_vulnerability_mapping
-from .backends import create_embed_model_manager, create_model_manager
+from .backends import ModelBackend, create_embed_model_manager, create_model_manager
 from .helpers.report_consolidation import write_consolidated_report
 from .ollama_manager import OllamaManager  # noqa: F401  (compat: tests patch this symbol)
 from .embedding import EmbeddingManager
@@ -224,30 +224,23 @@ class OasisScanner:
 
     def _log_chat_model_contexts(self, models: list) -> bool:
         """Log resolved chat-model contexts and reject embedding-only models early."""
+        if self.ollama_manager is None:
+            return True
+        manager = cast(ModelBackend, self.ollama_manager)
         for model in dict.fromkeys(m for m in models if m):
-            get_mode = getattr(self.ollama_manager, "get_model_mode", None)
-            if callable(get_mode):
-                try:
-                    mode = get_mode(model)
-                except (ConnectionError, RuntimeError, ValueError, OSError) as exc:
-                    logger.debug("Could not resolve model mode for %s: %s", model, exc)
-                    mode = None
-                if mode == "embedding":
-                    logger.error(
-                        "Model %r is an embedding model (mode=embedding); use it with -em, not -m/-sm.",
-                        model,
-                    )
-                    return False
             try:
-                resolver = getattr(
-                    self.ollama_manager, "get_effective_context_token_count_with_source", None
+                mode = manager.get_model_mode(model)
+            except (ConnectionError, RuntimeError, ValueError, OSError) as exc:
+                logger.debug("Could not resolve model mode for %s: %s", model, exc)
+                mode = None
+            if mode == "embedding":
+                logger.error(
+                    "Model %r is an embedding model (mode=embedding); use it with -em, not -m/-sm.",
+                    model,
                 )
-                if not callable(resolver):
-                    return True
-                resolve_context = cast(
-                    Callable[[str], tuple[Optional[int], str]], resolver
-                )
-                tokens, source = resolve_context(model)
+                return False
+            try:
+                tokens, source = manager.get_effective_context_token_count_with_source(model)
             except (ConnectionError, RuntimeError, ValueError, OSError) as exc:
                 logger.warning(
                     "Could not detect context length for chat model %s: %s", model, exc

@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from oasis import config
-from oasis.config import _parse_env_model_ctx
+from oasis.config import _embedding_max_chunk_chars_env_name, _parse_env_model_ctx
 from oasis.helpers.model_context import (
     coerce_positive_int,
     embedding_chunk_chars,
@@ -20,7 +20,21 @@ class TestCoercePositiveInt(unittest.TestCase):
         self.assertEqual(coerce_positive_int("520064"), 520064)
 
     def test_rejects_invalid_values(self):
-        for value in (None, True, False, 0, -1, "abc", "", float("nan"), float("inf")):
+        for value in (
+            None,
+            True,
+            False,
+            0,
+            -1,
+            "abc",
+            "",
+            "inf",
+            "-inf",
+            "nan",
+            "1e999",
+            float("nan"),
+            float("inf"),
+        ):
             self.assertIsNone(coerce_positive_int(value))
 
 
@@ -83,6 +97,40 @@ class TestParseEnvModelCtx(unittest.TestCase):
         ):
             self.assertEqual(
                 _parse_env_model_ctx("OASIS_MODEL_CTX_TOKENS"), {"ok": 1024}
+            )
+
+
+class TestEmbeddingMaxChunkEnvAlias(unittest.TestCase):
+    def test_new_env_wins_when_both_are_set(self):
+        with patch.dict(
+            os.environ,
+            {
+                "OASIS_EMBEDDING_MAX_CHUNK_CHARS": "2048",
+                "OASIS_EMBEDDING_DETECTED_CHUNK_SIZE_MAX": "8192",
+            },
+            clear=True,
+        ):
+            self.assertEqual(
+                _embedding_max_chunk_chars_env_name(),
+                "OASIS_EMBEDDING_MAX_CHUNK_CHARS",
+            )
+
+    def test_legacy_env_is_used_when_new_is_unset(self):
+        with patch.dict(
+            os.environ,
+            {"OASIS_EMBEDDING_DETECTED_CHUNK_SIZE_MAX": "8192"},
+            clear=True,
+        ):
+            self.assertEqual(
+                _embedding_max_chunk_chars_env_name(),
+                "OASIS_EMBEDDING_DETECTED_CHUNK_SIZE_MAX",
+            )
+
+    def test_new_env_is_default_when_neither_is_set(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(
+                _embedding_max_chunk_chars_env_name(),
+                "OASIS_EMBEDDING_MAX_CHUNK_CHARS",
             )
 
 

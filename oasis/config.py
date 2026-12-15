@@ -80,7 +80,8 @@ Model backends / providers (see ``oasis/backends/``):
 - ``OASIS_OPENAI_CTX_TOKENS`` (global fallback context, tokens)
 - ``OASIS_MODEL_CTX_TOKENS`` (per-model ``model=tokens`` CSV overrides)
 - ``OASIS_EMBED_CHARS_PER_TOKEN`` / ``OASIS_EMBED_CTX_USAGE`` /
-  ``OASIS_EMBEDDING_MAX_CHUNK_CHARS`` (embedding chunk sizing)
+  ``OASIS_EMBEDDING_MAX_CHUNK_CHARS`` (embedding chunk sizing; the legacy
+  ``OASIS_EMBEDDING_DETECTED_CHUNK_SIZE_MAX`` is accepted as an alias)
 - ``OASIS_CHAT_CHARS_PER_TOKEN`` (chat prompt budgeting)
 - ``OASIS_OPENAI_HTTP_TIMEOUT_SEC``
 - ``OASIS_OPENAI_STRUCTURED_OUTPUT`` (``auto`` | ``on`` | ``off``)
@@ -335,8 +336,19 @@ EMBED_CTX_USAGE = _parse_env_float(
 # Character cap for automatic embedding chunks. 4096 is the conservative
 # default validated on the realistic fixture; raise it (8192 or 32768) to use
 # more of a large context window such as bge-m3's 8192 tokens.
+def _embedding_max_chunk_chars_env_name() -> str:
+    """New cap env, or the legacy alias when only that one is set."""
+    new_value = str(os.environ.get("OASIS_EMBEDDING_MAX_CHUNK_CHARS", "")).strip()
+    legacy_value = str(
+        os.environ.get("OASIS_EMBEDDING_DETECTED_CHUNK_SIZE_MAX", "")
+    ).strip()
+    if not new_value and legacy_value:
+        return "OASIS_EMBEDDING_DETECTED_CHUNK_SIZE_MAX"
+    return "OASIS_EMBEDDING_MAX_CHUNK_CHARS"
+
+
 EMBEDDING_MAX_CHUNK_CHARS = _parse_env_int(
-    "OASIS_EMBEDDING_MAX_CHUNK_CHARS",
+    _embedding_max_chunk_chars_env_name(),
     4096,
     minimum=EMBEDDING_DETECTED_CHUNK_SIZE_MIN,
 )

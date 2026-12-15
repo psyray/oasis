@@ -27,10 +27,13 @@ def coerce_positive_int(value: Any) -> Optional[int]:
         if not text:
             return None
         try:
-            number = int(float(text))
-        except ValueError:
+            number = float(text)
+        except (ValueError, OverflowError):
             return None
-        return number if number > 0 else None
+        if not math.isfinite(number):
+            return None
+        number_int = int(number)
+        return number_int if number_int > 0 else None
     return None
 
 
