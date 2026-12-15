@@ -596,6 +596,41 @@ class OllamaManager(ModelBackend):
             return None, src or ""
         return int(tokens), src or ""
 
+    @staticmethod
+    def _model_capabilities(model_info: Any) -> Optional[List[str]]:
+        """Normalized ``capabilities`` list from Ollama ``show()``."""
+        if isinstance(model_info, dict):
+            capabilities = model_info.get("capabilities")
+        else:
+            capabilities = getattr(model_info, "capabilities", None)
+        if isinstance(capabilities, (list, tuple)):
+            values = [str(item).strip().lower() for item in capabilities if str(item).strip()]
+            return values or None
+        return None
+
+    def get_model_mode(self, model: str) -> Optional[str]:
+        """Resolve modality from Ollama ``show()`` capabilities when exposed."""
+        try:
+            model_info = self._get_model_info(model)
+        except Exception as exc:
+            # Modality is a best-effort startup guard; never block a scan on a
+            # metadata probe that the server failed to answer.
+            logger.debug(
+                "Could not resolve Ollama capabilities for %s: %s: %s",
+                model,
+                type(exc).__name__,
+                exc,
+            )
+            return None
+        capabilities = self._model_capabilities(model_info)
+        if not capabilities:
+            return None
+        if "embedding" in capabilities and "completion" not in capabilities:
+            return "embedding"
+        if "completion" in capabilities:
+            return "chat"
+        return None
+
     _NUM_CTX_IN_PARAMETERS = re.compile(r"num_ctx\s+(\d+)", re.IGNORECASE)
 
     @staticmethod

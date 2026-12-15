@@ -77,7 +77,12 @@ Model backends / providers (see ``oasis/backends/``):
 - ``OASIS_LLM_PROVIDER`` (``ollama`` | ``openai``)
 - ``OASIS_OPENAI_BASE_URL`` (e.g. ``https://llm.example/v1``)
 - ``OASIS_OPENAI_API_KEY``
-- ``OASIS_OPENAI_CTX_TOKENS``
+- ``OASIS_OPENAI_CTX_TOKENS`` (global fallback context, tokens)
+- ``OASIS_MODEL_CTX_TOKENS`` (per-model ``model=tokens`` CSV overrides)
+- ``OASIS_EMBED_CHARS_PER_TOKEN`` / ``OASIS_EMBED_CTX_USAGE`` /
+  ``OASIS_EMBEDDING_MAX_CHUNK_CHARS`` (embedding chunk sizing; the legacy
+  ``OASIS_EMBEDDING_DETECTED_CHUNK_SIZE_MAX`` is accepted as an alias)
+- ``OASIS_CHAT_CHARS_PER_TOKEN`` (chat prompt budgeting)
 - ``OASIS_OPENAI_HTTP_TIMEOUT_SEC``
 - ``OASIS_OPENAI_STRUCTURED_OUTPUT`` (``auto`` | ``on`` | ``off``)
 - ``OASIS_EMBED_PROVIDER`` (``ollama`` | ``openai``) — embedding backend, resolved
@@ -167,6 +172,37 @@ def _parse_env_float(name: str, default: float, *, minimum: Optional[float] = No
         _log_warning_main_process("%s=%s above maximum %s; clamping", name, v, maximum)
         v = maximum
     return v
+
+
+def _parse_env_model_ctx(name: str) -> Dict[str, int]:
+    """Parse ``model=context_tokens`` CSV overrides from the environment."""
+    raw = os.environ.get(name, "")
+    overrides: Dict[str, int] = {}
+    for entry in str(raw).split(","):
+        item = entry.strip()
+        if not item:
+            continue
+        model, separator, value = item.rpartition("=")
+        model = model.strip()
+        if not separator or not model:
+            _log_warning_main_process(
+                "Ignoring invalid %s entry %r; expected model=tokens", name, item
+            )
+            continue
+        try:
+            tokens = int(value.strip(), 10)
+        except ValueError:
+            _log_warning_main_process(
+                "Ignoring invalid %s entry %r; tokens must be an integer", name, item
+            )
+            continue
+        if tokens <= 0:
+            _log_warning_main_process(
+                "Ignoring invalid %s entry %r; tokens must be positive", name, item
+            )
+            continue
+        overrides[model] = tokens
+    return overrides
 
 # Analysis version (used for cache compatibility)
 # This constant must be incremented manually ONLY when the analysis behavior changes in a way that would make cached results obsolete.
@@ -276,15 +312,48 @@ EMBEDDING_DETECTED_CHUNK_SIZE_MIN = _parse_env_int(
     64,
     minimum=1,
 )
-_DETECTED_CHUNK_SIZE_MAX_RECOMMENDED = MAX_CHUNK_SIZE * 4
-# Large env values are clamped silently; no CLI warning (no user action required).
-EMBEDDING_DETECTED_CHUNK_SIZE_MAX = _parse_env_int(
-    "OASIS_EMBEDDING_DETECTED_CHUNK_SIZE_MAX",
-    262144,
-    minimum=EMBEDDING_DETECTED_CHUNK_SIZE_MIN,
-    maximum=_DETECTED_CHUNK_SIZE_MAX_RECOMMENDED,
-    warn_clamps=False,
+# Token-to-character conversion for automatic chunk sizing. Chunk sizes are
+# characters; declaring a context in tokens without this conversion was the
+# source of the historical under-use of embedding contexts.
+EMBED_CHARS_PER_TOKEN = _parse_env_float(
+    "OASIS_EMBED_CHARS_PER_TOKEN",
+    3.5,
+    minimum=1.0,
+    maximum=10.0,
 )
+CHAT_CHARS_PER_TOKEN = _parse_env_float(
+    "OASIS_CHAT_CHARS_PER_TOKEN",
+    4.0,
+    minimum=1.0,
+    maximum=10.0,
+)
+EMBED_CTX_USAGE = _parse_env_float(
+    "OASIS_EMBED_CTX_USAGE",
+    0.9,
+    minimum=0.1,
+    maximum=1.0,
+)
+# Character cap for automatic embedding chunks. 4096 is the conservative
+# default validated on the realistic fixture; raise it (8192 or 32768) to use
+# more of a large context window such as bge-m3's 8192 tokens.
+def _embedding_max_chunk_chars_env_name() -> str:
+    """New cap env, or the legacy alias when only that one is set."""
+    new_value = str(os.environ.get("OASIS_EMBEDDING_MAX_CHUNK_CHARS", "")).strip()
+    legacy_value = str(
+        os.environ.get("OASIS_EMBEDDING_DETECTED_CHUNK_SIZE_MAX", "")
+    ).strip()
+    if not new_value and legacy_value:
+        return "OASIS_EMBEDDING_DETECTED_CHUNK_SIZE_MAX"
+    return "OASIS_EMBEDDING_MAX_CHUNK_CHARS"
+
+
+EMBEDDING_MAX_CHUNK_CHARS = _parse_env_int(
+    _embedding_max_chunk_chars_env_name(),
+    4096,
+    minimum=EMBEDDING_DETECTED_CHUNK_SIZE_MIN,
+)
+# Backward-compatible alias for the former token-based cap.
+EMBEDDING_DETECTED_CHUNK_SIZE_MAX = EMBEDDING_MAX_CHUNK_CHARS
 
 # =============================================================================
 # Ollama & HTTP client — chunk LLM timeouts, generation budget, transport
@@ -348,8 +417,12 @@ REPORT_CONSOLIDATION_DIGEST_MAX_CHARS = _parse_env_int(
 )
 
 # OpenAI-compatible servers do not expose per-model context windows over the
-# protocol; deployments declare the value here (0 = unknown, fallbacks apply).
+# protocol; OASIS discovers them from server metadata (LiteLLM /model/info,
+# LM Studio /api/v0/models, llama.cpp /props) or from explicit declarations.
+# ``OASIS_MODEL_CTX_TOKENS`` accepts ``model=tokens`` CSV entries and wins over
+# discovery. ``OASIS_OPENAI_CTX_TOKENS`` remains the global fallback.
 OPENAI_CTX_TOKENS = _parse_env_int("OASIS_OPENAI_CTX_TOKENS", 0, minimum=0)
+MODEL_CTX_TOKENS = _parse_env_model_ctx("OASIS_MODEL_CTX_TOKENS")
 
 _openai_http_timeout = max(CHUNK_ANALYZE_TIMEOUT + 120, 240)
 OPENAI_HTTP_CLIENT_TIMEOUT_SEC = _parse_env_int(

@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
+
+from oasis import config
+from oasis.helpers.assistant.prompt.prompt_tuning import (
+    resolve_assistant_chars_per_token_guess,
+)
 
 from oasis.helpers.assistant.prompt.chat_context import (
     FINDING_VALIDATION_LABEL,
@@ -500,6 +505,31 @@ class CompactReportExcerptTests(unittest.TestCase):
         text = compact_report_excerpt(payload, max_chars=5000)
         self.assertIn("critical=0", text)
         self.assertIn("medium=0", text)
+
+
+class AssistantCharsPerTokenConfigTests(unittest.TestCase):
+    CHAT_MODEL = "test-model"
+
+    def test_config_default_drives_resolver(self):
+        with patch.object(config, "CHAT_CHARS_PER_TOKEN", 2.0):
+            self.assertEqual(
+                resolve_assistant_chars_per_token_guess(self.CHAT_MODEL), 2
+            )
+
+    def test_config_default_drives_budget(self):
+        manager = MagicMock()
+        manager.get_effective_context_token_count_with_source.return_value = (
+            64_000,
+            "env",
+        )
+        with patch.object(config, "CHAT_CHARS_PER_TOKEN", 2.0):
+            budget, _meta = assistant_total_system_budget_chars(
+                fallback_total=42_000,
+                ollama_manager=manager,
+                chat_model=self.CHAT_MODEL,
+                approx_message_chars_in_request=0,
+            )
+        self.assertEqual(budget, 64_000 * 2 - 4096)
 
 
 if __name__ == "__main__":

@@ -13,13 +13,53 @@ from typing import Any, Callable, Iterable, Optional, Sequence, Union
 
 from oasis.config import DEFAULT_ARGS
 
-from ...tools import parse_input
+from ...tools import parse_input, sanitize_name
 
 logger = logging.getLogger(__name__)
 
 
 class EmbedModelValueError(ValueError):
     """Invalid embed-model string or iterable (for programmatic callers; not argparse-specific)."""
+
+
+# --- Embedding cache naming ---------------------------------------------------------
+
+def embedding_cache_filename(path_id: str, model: str, chunk_size: Any) -> str:
+    """
+    Cache filename including the chunk size, so detection changes invalidate it.
+
+    A dot separates the model from the chunk tag because ``sanitize_name`` never
+    emits dots: a chunked name cannot collide with a legacy model-only name.
+    """
+    chunk_tag = str(chunk_size) if isinstance(chunk_size, int) and chunk_size > 0 else "auto"
+    return f"{path_id}_{sanitize_name(model)}.c{chunk_tag}.cache"
+
+
+def embedding_cache_globs(path_id: str, model: str) -> tuple[str, str]:
+    """Legacy and chunk-tagged cache globs for one input/model pair."""
+    base = f"{path_id}_{sanitize_name(model)}"
+    return f"{base}.cache", f"{base}.c*.cache"
+
+
+def resolve_embedding_cache_file(cache_dir: Path, path_id: str, model: str) -> Path:
+    """
+    Return the newest chunk-tagged cache for ``model``, else the legacy path.
+
+    The dashboard assistant does not know which chunk size produced a scan, so it
+    uses the most recent cache variant. Callers that know the chunk size (the
+    embedding manager) use :func:`embedding_cache_filename` directly.
+    """
+    base = f"{path_id}_{sanitize_name(model)}"
+    legacy = cache_dir / f"{base}.cache"
+    candidates = []
+    for path in (legacy, *cache_dir.glob(f"{base}.c*.cache")):
+        try:
+            candidates.append((path.stat().st_mtime, path))
+        except OSError:
+            continue
+    if candidates:
+        return max(candidates, key=lambda item: item[0])[1]
+    return legacy
 
 
 # --- Embed model normalization (CLI / runtime) --------------------------------------

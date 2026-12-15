@@ -21,6 +21,8 @@ from __future__ import annotations
 
 from typing import Dict, Final, Optional, Tuple
 
+from oasis import config
+
 # ---------------------------------------------------------------------------
 # Verdict-first system prompt — section labels (exact strings, LLM-visible)
 # ---------------------------------------------------------------------------
@@ -111,6 +113,15 @@ ASSISTANT_CHARS_PER_TOKEN_DEFAULT: Final = 4
 # Example: ``{"qwen2.5": 3, "llama3:": 3}`` — empty by default; edit in fork/config if needed.
 ASSISTANT_CHARS_PER_TOKEN_BY_MODEL_PREFIX: Final[Dict[str, int]] = {}
 
+
+def _default_chars_per_token() -> int:
+    """Configured default, falling back to the historical constant."""
+    try:
+        value = int(getattr(config, "CHAT_CHARS_PER_TOKEN", ASSISTANT_CHARS_PER_TOKEN_DEFAULT))
+    except (TypeError, ValueError):
+        value = int(ASSISTANT_CHARS_PER_TOKEN_DEFAULT)
+    return value if value > 0 else int(ASSISTANT_CHARS_PER_TOKEN_DEFAULT)
+
 # Aggregate merge in :func:`oasis.helpers.assistant.web.web_prepare.build_report_summary_payload`
 # needs a **temporary** per-merge char budget. This factor × the final report-summary
 # subbudget gives merge headroom; :func:`oasis.helpers.assistant.prompt.report_excerpt.compact_report_excerpt`
@@ -121,9 +132,10 @@ REPORT_SUMMARY_AGGREGATE_MERGE_BUDGET_FACTOR: Final = 2
 
 def resolve_assistant_chars_per_token_guess(chat_model: str) -> int:
     """Default chars/token for ``chat_model``, with optional longest-prefix override."""
+    default_value = _default_chars_per_token()
     m = (chat_model or "").strip().lower()
     if not m:
-        return int(ASSISTANT_CHARS_PER_TOKEN_DEFAULT)
+        return default_value
     best_value: Optional[int] = None
     best_plen: int = -1
     for raw_prefix, val in ASSISTANT_CHARS_PER_TOKEN_BY_MODEL_PREFIX.items():
@@ -135,7 +147,7 @@ def resolve_assistant_chars_per_token_guess(chat_model: str) -> int:
             best_value = val
     if best_value is not None:
         return best_value
-    return int(ASSISTANT_CHARS_PER_TOKEN_DEFAULT)
+    return default_value
 
 
 def verdict_subbudget_ratios() -> Dict[str, float]:

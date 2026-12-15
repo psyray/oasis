@@ -347,7 +347,12 @@ Optional **`OASIS_*`** variables tune timeouts and heuristic budgets without edi
 - **`OASIS_LLM_PROVIDER`** — default model backend (`ollama` | `openai`) when `--provider` is not set.
 - **`OASIS_OPENAI_BASE_URL`** — OpenAI-compatible base URL when `--api-base` is not set.
 - **`OASIS_OPENAI_API_KEY`** — API key for OpenAI-compatible servers (never logged).
-- **`OASIS_OPENAI_CTX_TOKENS`** — declared context window (tokens) of OpenAI-compatible models; used for chunk sizing and assistant budget (the OpenAI protocol does not expose it).
+- **`OASIS_OPENAI_CTX_TOKENS`** — global fallback context window (tokens) for OpenAI-compatible models when no per-model metadata or declaration is available. OASIS discovers context windows from LiteLLM `/model/info` and `/model_group/info`, LM Studio `/api/v0/models`, llama.cpp `/props` and vLLM model cards.
+- **`OASIS_MODEL_CTX_TOKENS`** — per-model overrides as `model=tokens` CSV entries (for example `bge-m3=8192,llama3=32768`); highest precedence, above discovery and the global fallback.
+- **`OASIS_EMBED_CHARS_PER_TOKEN`** — characters per token used to convert embedding contexts to chunk sizes (default `3.5`).
+- **`OASIS_EMBED_CTX_USAGE`** — fraction of the embedding context used per chunk (default `0.9`).
+- **`OASIS_EMBEDDING_MAX_CHUNK_CHARS`** — character cap for automatic embedding chunks (default `4096`; raise it, for example `8192` or `32768`, to use more of a large embedding context). The legacy `OASIS_EMBEDDING_DETECTED_CHUNK_SIZE_MAX` is accepted as an alias when the new variable is unset.
+- **`OASIS_CHAT_CHARS_PER_TOKEN`** — characters per token used for chat prompt budgeting (default `4`).
 - **`OASIS_OPENAI_STRUCTURED_OUTPUT`** — `auto` (default: send `response_format` JSON schema, fall back to schema-in-prompt on HTTP 4xx), `on` (always send, surface errors), `off` (schema-in-prompt only).
 - **`OASIS_OPENAI_THINKING_KWARGS`** — `auto` (default: translate the `-mt`/`-smt` thinking flags into vLLM-style `chat_template_kwargs.enable_thinking`, retry without it on HTTP 4xx), `on` (always translate, surface errors), `off` (never send — strict servers).
 - **`OASIS_EMBED_PROVIDER`** — embedding backend (`ollama` | `openai`); defaults to the chat backend configuration when unset.
@@ -438,7 +443,7 @@ oasis -i /path/to/codebase \
 
 - Model ids must exactly match what the server serves (check `oasis --provider openai --api-base URL -lm`); there is **no auto-pull** — deploy/serve the models on the server first.
 - Embeddings run on the same server by default (`/v1/embeddings`); point `-em` at a served embedding model (e.g. `nomic-embed-text` on LM Studio / vLLM with `--task embed`). To route embeddings to a different server instead, see [Embedding backend](#readme-embed-backend) below.
-- Declare the model context with **`OASIS_OPENAI_CTX_TOKENS`** so chunk sizing and the assistant budget adapt (the OpenAI protocol does not expose context windows).
+- Context windows are discovered per model from server metadata: LiteLLM `/model/info` and `/model_group/info` (`max_input_tokens`), LM Studio `/api/v0/models` (`max_context_length`), llama.cpp `/props` (`n_ctx`), and vLLM model cards (`max_model_len`) when exposed. `OASIS_MODEL_CTX_TOKENS` (`model=tokens` CSV) overrides discovery per model; `OASIS_OPENAI_CTX_TOKENS` remains the global fallback. Chat model contexts are logged at startup, and embedding-only models are rejected for `-m`/`-sm`. For chat models, only `max_input_tokens` is trusted; when a server reports only an output `max_tokens`, declare the context explicitly.
 - Structured outputs are sent as `response_format` JSON schemas; on servers that reject them, OASIS automatically retries with the schema appended to the prompt (see `OASIS_OPENAI_STRUCTURED_OUTPUT`).
 - Thinking flags (`-mt` / `-smt`) map to `chat_template_kwargs.enable_thinking` (vLLM convention) so reasoning models like Qwen3 honor the OASIS default (`thinking off` = no reasoning tokens); on servers rejecting the field, OASIS retries without it (see `OASIS_OPENAI_THINKING_KWARGS`). When thinking is left enabled, reasoning tokens consume the `max_tokens` budget.
 - Dashboard assistant: `--web-provider openai --web-api-base ...` (or nothing — it follows the scan backend by default).
@@ -749,7 +754,7 @@ OASIS implements a sophisticated dual-layer caching system to optimize performan
 ### Embedding Cache
 - Stores vector embeddings of your codebase to avoid recomputing them for repeated analyses
 - Default cache duration: 7 days
-- Cache location: `.oasis_cache/[project_slug]/` (same project key as `security_reports`, then per-embedding-model cache files)
+- Cache location: `.oasis_cache/[project_slug]/` (same project key as `security_reports`, then per-embedding-model cache files named with the chunk size, for example `..._bge_m3.c4096.cache`); changing detection or `-ch` invalidates the cache
 - Use `--clear-cache-embeddings` (`-cce`) to force regeneration of embeddings
 
 ### Analysis Cache

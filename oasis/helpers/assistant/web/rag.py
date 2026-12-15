@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from oasis.helpers.analysis_root_path import resolve_assistant_cache_root
-from oasis.tools import calculate_similarity, create_cache_dir, logger, sanitize_name
+from oasis.helpers.embedding import resolve_embedding_cache_file
+from oasis.tools import calculate_similarity, create_cache_dir, logger
 
 RAGStats = Dict[str, int]
 
@@ -48,7 +49,7 @@ def embedding_cache_file_path(
     input_path = Path(input_path).resolve()
     cache_dir = create_cache_dir(input_path, project_name=project_name)
     path_id = hashlib.sha1(str(input_path).encode("utf-8")).hexdigest()[:16]
-    return cache_dir / f"{path_id}_{sanitize_name(embed_model)}.cache"
+    return resolve_embedding_cache_file(cache_dir, path_id, embed_model)
 
 
 def load_embedding_code_base(cache_path: Path) -> Optional[Dict[str, Any]]:
